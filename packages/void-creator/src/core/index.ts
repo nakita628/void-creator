@@ -1,0 +1,124 @@
+import path from 'node:path'
+
+import { Data, Effect } from 'effect'
+import type { ComponentAdapter, OpenAPI } from 'oas-truth'
+import { makeAdapter } from 'oas-truth'
+
+import type { VoidCreatorConfig } from '../config/index.js'
+import { mkdir, readFile, unlink, writeFile } from '../file/index.js'
+import { fmt } from '../format/index.js'
+import { makeRoute } from '../generator/route.js'
+import { makeImports, stripComments, toImportEntries } from '../helper/imports.js'
+import type { RouteFile } from '../helper/routes.js'
+import { collectRouteFiles } from '../helper/routes.js'
+import { mergeRouteFile, renderRouteFile } from '../merge/index.js'
+import { parseOpenAPI } from '../openapi/index.js'
+import { makeComponentFiles, toAliasSpecifier, toSpecifier } from './components.js'
+
+export class GenerateError extends Data.TaggedError('GenerateError')<{
+  readonly message: string
+}> {}
+
+const DEFAULT_OUTPUT = 'routes'
+
+/** Where a run writes its routes, and what they import the schemas from. */
+type Layout = {
+  readonly routesDir: string
+  readonly schemas: { readonly names: readonly string[]; readonly module: string }
+}
+
+function emit(code: string, output: string, config: VoidCreatorConfig) {
+  return Effect.gen(function* () {
+    const [formatted] = yield* Effect.all([fmt(code, config.format), mkdir(path.dirname(output))], {
+      concurrency: 'unbounded',
+    })
+    yield* writeFile(output, formatted)
+  })
+}
+
+function writeRouteFile(
+  routeFile: RouteFile,
+  openapi: OpenAPI,
+  adapter: ComponentAdapter,
+  config: VoidCreatorConfig,
+  layout: Layout,
+) {
+  return Effect.gen(function* () {
+    const output = path.join(layout.routesDir, `${routeFile.file}.ts`)
+    const alternate =
+      routeFile.alternate === undefined
+        ? undefined
+        : path.join(layout.routesDir, `${routeFile.alternate}.ts`)
+    const routes = routeFile.operations.map((operation) =>
+      makeRoute(operation, adapter, openapi.components),
+    )
+    const heads = routes.map((route) => route.head).join('\n')
+    const relativeFrom = toSpecifier(output, layout.schemas.module)
+    const aliasFrom =
+      config.pathAlias === undefined
+        ? undefined
+        : toAliasSpecifier(config.pathAlias, layout.schemas.module)
+    const schemasFrom = aliasFrom ?? relativeFrom
+    const importLines = makeImports(
+      toImportEntries("import { defineHandler } from 'void'"),
+      toImportEntries(
+        [
+          adapter.renderImport({ code: heads }),
+          ...layout.schemas.names.map((name) => `import { ${name} } from '${schemasFrom}'`),
+        ].join('\n'),
+      ),
+      heads,
+    )
+    // A path that gains or loses a path below it changes its file name (`pets.ts`,
+    // `pets/index.ts`); what its user wrote under the other name moves with it.
+    const current = yield* readFile(output)
+    const moved = current === null && alternate !== undefined ? yield* readFile(alternate) : null
+    const existing = current ?? moved
+    const merged =
+      existing === null
+        ? renderRouteFile(importLines, routes)
+        : // Both spellings are the components: a file written before `pathAlias` changed imports
+          // them by the other one.
+          mergeRouteFile(existing, importLines, routes, {
+            from: schemasFrom,
+            spellings: [relativeFrom, aliasFrom].filter((from) => from !== undefined),
+          })
+    if (merged === undefined) {
+      return yield* new GenerateError({
+        message: `${output} does not parse, so it was not regenerated. Fix it and run void-creator again.`,
+      })
+    }
+    yield* emit(merged, output, config)
+    if (moved !== null && alternate !== undefined) yield* unlink(alternate)
+    return output
+  })
+}
+
+/**
+ * Parses the document and writes its components, then a Void route file per path: a
+ * `defineHandler` per operation, validated by the parameters and the JSON body the document
+ * declares. A route file that is already there keeps its handlers. Returns the files written.
+ */
+export function voidCreator(config: VoidCreatorConfig) {
+  return Effect.gen(function* () {
+    const openapi = yield* parseOpenAPI(config.input)
+    const adapter = makeAdapter(config.schema ?? 'zod')
+    const { files, unsupported } = collectRouteFiles(openapi, config.basePath)
+    if (unsupported.length > 0) {
+      return yield* new GenerateError({
+        message: `Void reads one parameter per path segment, so there is no route file for: ${unsupported.join(', ')}`,
+      })
+    }
+    const components = makeComponentFiles(openapi, config, adapter)
+    yield* Effect.forEach(components.files, (file) =>
+      emit(stripComments(file.code), file.path, config),
+    )
+    const layout = { routesDir: config.output ?? DEFAULT_OUTPUT, schemas: components.schemas }
+    const written = yield* Effect.forEach(
+      files,
+      (routeFile) => writeRouteFile(routeFile, openapi, adapter, config, layout),
+      { concurrency: 'unbounded' },
+    )
+    return [...components.files.map((file) => file.path), ...written]
+  })
+}

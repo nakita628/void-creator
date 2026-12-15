@@ -1,0 +1,67 @@
+name: release
+
+# Releases void-creator with Changesets. On each push to main:
+#
+# - while changesets are waiting in .changeset/, it opens or updates the `chore: bump version` pull
+#   request, which applies them to packages/void-creator/package.json and CHANGELOG.md;
+# - once that pull request is merged and no changeset is left, it builds the package, publishes the
+#   versions npm does not have yet, tags them and writes their GitHub Releases.
+#
+# The bump pull request is opened with the workflow's token, and GitHub starts no workflow for what
+# that token does, so Test does not run on it; this workflow builds, tests and checks before it
+# publishes instead. The repository has to let GitHub Actions create pull requests (Settings →
+# Actions → General → Workflow permissions).
+#
+# npm Trusted Publishing matches this file's name and the `release` environment, so a rename of
+# either has to be mirrored in the package's Trusted Publisher settings on npmjs.com.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions: {}
+
+# One release at a time, and none cancelled halfway through a publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Node 24 ships the npm that publishes through Trusted Publishing.
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: '24'
+          cache: true
+
+      - run: vp install --frozen-lockfile
+
+      - run: vp run build
+
+      - run: vp run test
+
+      - run: vp run check
+
+      # `vp fmt` after the bump keeps the rewritten package.json and CHANGELOG.md in the
+      # repository's format, so the bump pull request passes `vp run check` once merged.
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version-script: pnpm run bump
+          publish-script: pnpm run release
+          commit-message: 'chore: bump version'
+          pr-title: 'chore: bump version'

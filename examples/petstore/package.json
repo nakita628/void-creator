@@ -1,0 +1,17 @@
+{
+  "name": "petstore",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "void-creator",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "void": "^1.15.1",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "void-creator": "workspace:*"
+  }
+}
