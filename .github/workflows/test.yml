@@ -1,0 +1,45 @@
+name: Test
+
+# Builds, tests and checks the workspace with the same commands a developer runs locally: the root
+# `package.json` scripts are the repository's single definition of "clean", so CI and the working
+# copy can never disagree about what it means. `vp run check` is oxfmt, oxlint and the type check.
+#
+# Each action is pinned to its commit, with the @vX.Y.Z tag kept as a comment.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A newer push to a pull request supersedes the run of the one before it; runs on main all finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: '22'
+          cache: true
+
+      - run: vp install --frozen-lockfile
+
+      # The petstore example type-checks against the built package, so the build comes first.
+      - run: vp run build
+
+      - run: vp run test
+
+      - run: vp run check

@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vite-plus/test'
+
+import type { GeneratedRoute } from '../generator/route.js'
+import { mergeRouteFile, renderRouteFile } from './index.js'
+
+const stub = "async (c) => {\n  return c.json({ message: 'Not Implemented' }, 501)\n}"
+
+const get: GeneratedRoute = {
+  method: 'GET',
+  head: 'defineHandler',
+  stub,
+}
+
+const post: GeneratedRoute = {
+  method: 'POST',
+  head: 'defineHandler.withValidator({ body: NewPetSchema })',
+  stub,
+}
+
+const imports =
+  "import { defineHandler } from 'void'\nimport { NewPetSchema } from '../src/schemas'"
+
+describe('renderRouteFile', () => {
+  it('writes the imports and a stub per route', () => {
+    expect(renderRouteFile("import { defineHandler } from 'void'", [get])).toBe(
+      `import { defineHandler } from 'void'
+
+export const GET = defineHandler(async (c) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+  })
+})
+
+describe('mergeRouteFile', () => {
+  it('is the new file again when nothing was written by hand', () => {
+    const fresh = renderRouteFile(imports, [get, post])
+    expect(
+      mergeRouteFile(fresh, imports, [get, post], {
+        from: '../src/schemas',
+        spellings: ['../src/schemas'],
+      }),
+    ).toBe(fresh)
+  })
+
+  it('keeps handlers, middleware, helpers, comments and imports, and rewrites validators', () => {
+    const existing = `import { defineHandler } from 'void'
+import { db } from 'void/db'
+import { OldSchema, PetSchema } from '../src/schemas'
+
+const auth = async () => {}
+
+/**
+ * An old comment
+ */
+export const POST = defineHandler.withValidator({ body: OldSchema })(auth, async (c, { body }) => {
+  return PetSchema.parse(await db.insert(body))
+})
+
+export const DELETE = defineHandler(async () => null)
+`
+    expect(
+      mergeRouteFile(existing, imports, [get, post], {
+        from: '../src/schemas',
+        spellings: ['../src/schemas'],
+      }),
+    ).toBe(
+      `import { defineHandler } from 'void'
+import { NewPetSchema, PetSchema } from '../src/schemas'
+import { db } from 'void/db'
+
+
+const auth = async () => {}
+
+/**
+ * An old comment
+ */
+export const POST = defineHandler.withValidator({ body: NewPetSchema })(auth, async (c, { body }) => {
+  return PetSchema.parse(await db.insert(body))
+})
+
+export const GET = defineHandler(async (c) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+  })
+
+  it('leaves a route exported in another form as it is', () => {
+    const existing = `import { defineHandler } from 'void'
+import { list } from '../src/pets'
+
+export const GET = list
+
+export async function POST() {
+  return new Response(null, { status: 201 })
+}
+`
+    expect(
+      mergeRouteFile(existing, imports, [get, post], {
+        from: '../src/schemas',
+        spellings: ['../src/schemas'],
+      }),
+    ).toBe(
+      `import { list } from '../src/pets'
+
+export const GET = list
+
+export async function POST() {
+  return new Response(null, { status: 201 })
+}
+`,
+    )
+  })
+
+  it('is undefined for a file that does not parse', () => {
+    expect(
+      mergeRouteFile('export const GET = (', imports, [get], {
+        from: '../src/schemas',
+        spellings: [],
+      }),
+    ).toBeUndefined()
+  })
+})

@@ -1,0 +1,37 @@
+name: PR title
+
+# Pull requests are squash-merged with their title as the commit message, so the title is what
+# lands on main. It is checked here to be a Conventional Commit, `type(scope): summary`. Versions
+# do not come from the title: a pull request that changes the package adds a changeset (see
+# .changeset/README.md).
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+# Nothing is granted: the check reads the title from the event payload and nothing else.
+permissions: {}
+
+# Only the latest title is worth checking, so an edit that supersedes an earlier one cancels its
+# run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: Check the pull request title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the title is type(scope) followed by a summary
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          PATTERN='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9._/,-]+\))?!?: [^ ].*[^.]$'
+          if printf '%s' "$TITLE" | grep -Eq "$PATTERN"; then
+            echo "ok: $TITLE"
+            exit 0
+          fi
+          echo "::error::The pull request title must be 'type(scope): summary' with no trailing period, e.g. 'fix(vite-plugin): keep hand-written handlers when regenerating'. Got: $TITLE"
+          exit 1

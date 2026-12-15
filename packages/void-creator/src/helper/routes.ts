@@ -1,0 +1,134 @@
+import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
+import { isRecord, schemaRefToName } from 'oas-truth'
+
+/**
+ * The methods a route file exports a handler for, in the order they are written. `head` is
+ * not one of them: Void answers a HEAD request with the GET handler of the route.
+ */
+const HTTP_METHODS = [
+  ['get', 'GET'],
+  ['post', 'POST'],
+  ['put', 'PUT'],
+  ['patch', 'PATCH'],
+  ['delete', 'DELETE'],
+  ['options', 'OPTIONS'],
+] as const
+
+export type Method = (typeof HTTP_METHODS)[number][1]
+
+export type RouteOperation = {
+  readonly method: Method
+  /** The path as the document writes it (`/pets/{petId}`), for the comment above the handler. */
+  readonly path: string
+  readonly operation: Operation
+  /** Path Item parameters, then the operation's own, which replace one of the same name and place. */
+  readonly parameters: readonly Parameter[]
+}
+
+export type RouteFile = {
+  /** Relative to the routes directory, without extension: `api/pets/[petId]`, `api/pets/index`. */
+  readonly file: string
+  /** The other name Void serves the same URL from, which an earlier run may have written. */
+  readonly alternate: string | undefined
+  readonly operations: readonly RouteOperation[]
+}
+
+function isInline<T extends object>(value: T | Reference): value is T {
+  return !('$ref' in value && typeof value.$ref === 'string')
+}
+
+/** Follows a local `$ref` into its Components map (`undefined` when it does not resolve). */
+export function resolveRef<T extends object>(
+  value: T | Reference | undefined,
+  map: { readonly [k: string]: T | Reference } | undefined,
+): T | undefined {
+  if (value === undefined) return undefined
+  if (isInline(value)) return value
+  const target = value.$ref === undefined ? undefined : map?.[schemaRefToName(value.$ref)]
+  return target !== undefined && isInline(target) ? target : undefined
+}
+
+/** What `paths` holds under a path. The document is parsed, not validated: anything may be there. */
+function isPathItem(value: unknown): value is PathItem | Reference {
+  return isRecord(value)
+}
+
+const PARAMETER = /\{([^}]+)\}/gu
+
+/**
+ * A path segment as Void names it: `{id}` is `[id]`, with the text around it kept
+ * (`{name}.json` is `[name].json`). Void reads one parameter per segment, so a segment with
+ * two has no file name; `undefined` says so.
+ */
+function toSegment(segment: string) {
+  return [...segment.matchAll(PARAMETER)].length > 1
+    ? undefined
+    : segment.replaceAll(PARAMETER, '[$1]')
+}
+
+function segmentsOf(path: string) {
+  return path.split('/').filter((segment) => segment !== '')
+}
+
+function makeOperations(path: string, pathItem: PathItem, openapi: OpenAPI) {
+  const parameters = openapi.components?.parameters
+  const shared = pathItem.parameters ?? []
+  return HTTP_METHODS.flatMap(([key, method]): readonly RouteOperation[] => {
+    const operation = pathItem[key]
+    if (operation === undefined) return []
+    const merged = new Map(
+      [...shared, ...(operation.parameters ?? [])].flatMap((parameter) => {
+        const resolved = resolveRef(parameter, parameters)
+        return resolved === undefined
+          ? []
+          : [[`${resolved.in}:${resolved.name}`, resolved] as const]
+      }),
+    )
+    return [
+      {
+        method,
+        path,
+        operation,
+        parameters: [...merged.values()],
+      },
+    ]
+  })
+}
+
+/**
+ * The route files of the document, one per path that has an operation. A path is a file
+ * (`/pets/{petId}` is `pets/[petId].ts`) unless another path continues it, which makes it the
+ * `index.ts` of its directory (`/pets` is `pets/index.ts`); the root is `index.ts`.
+ *
+ * `unsupported` lists the paths Void has no file for.
+ */
+export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined) {
+  const paths = openapi.paths ?? {}
+  const base = basePath === undefined ? [] : segmentsOf(basePath)
+  const entries = Object.entries(paths).flatMap(([path, raw]: readonly [string, unknown]) => {
+    if (!path.startsWith('/') || !isPathItem(raw)) return []
+    const pathItem = resolveRef(raw, openapi.components?.pathItems)
+    if (pathItem === undefined) return []
+    const operations = makeOperations(path, pathItem, openapi)
+    if (operations.length === 0) return []
+    const segments = segmentsOf(path).map(toSegment)
+    return [{ path, operations, segments }]
+  })
+  const unsupported = entries
+    .filter((entry) => entry.segments.includes(undefined))
+    .map((entry) => entry.path)
+  const supported = entries.flatMap((entry) => {
+    const segments = entry.segments.filter((segment) => segment !== undefined)
+    return segments.length === entry.segments.length
+      ? [{ operations: entry.operations, route: [...base, ...segments].join('/') }]
+      : []
+  })
+  const files = supported.map(({ operations, route }): RouteFile => {
+    if (route === '') return { file: 'index', alternate: undefined, operations }
+    const isDirectory = supported.some((other) => other.route.startsWith(`${route}/`))
+    return isDirectory
+      ? { file: `${route}/index`, alternate: route, operations }
+      : { file: route, alternate: `${route}/index`, operations }
+  })
+  return { files, unsupported }
+}

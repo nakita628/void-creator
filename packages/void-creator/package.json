@@ -1,0 +1,44 @@
+{
+  "name": "void-creator",
+  "version": "0.0.0",
+  "description": "void-creator is a code generator from OpenAPI to Void routes",
+  "keywords": [
+    "openapi",
+    "void"
+  ],
+  "license": "MIT",
+  "bin": {
+    "void-creator": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "import": "./dist/config/index.js"
+    },
+    "./vite-plugin": {
+      "types": "./dist/vite-plugin/index.d.ts",
+      "import": "./dist/vite-plugin/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vp pack",
+    "check": "vp check",
+    "fix": "vp check --fix",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@effect/platform-node": "4.1.7",
+    "effect": "4.1.7",
+    "oas-truth": "^0.16.0",
+    "oxc-parser": "^0.159.0",
+    "oxfmt": "^0.79.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6"
+  }
+}
