@@ -6,7 +6,16 @@
     "openapi",
     "void"
   ],
+  "homepage": "https://github.com/nakita628/void-creator#readme",
+  "bugs": {
+    "url": "https://github.com/nakita628/void-creator/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nakita628/void-creator.git",
+    "directory": "packages/void-creator"
+  },
   "bin": {
     "void-creator": "dist/index.js"
   },
