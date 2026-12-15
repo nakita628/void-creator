@@ -5,6 +5,7 @@ import type { ComponentAdapter, OpenAPI } from 'oas-truth'
 import { makeAdapter } from 'oas-truth'
 
 import type { VoidCreatorConfig } from '../config/index.js'
+import { DEFAULT_DB_OUTPUT, loadVoidSchema, makeDbSchema } from '../db/index.js'
 import { mkdir, readFile, unlink, writeFile } from '../file/index.js'
 import { fmt } from '../format/index.js'
 import { makeRoute } from '../generator/route.js'
@@ -99,9 +100,9 @@ function writeRouteFile(
  * `defineHandler` per operation, validated by the parameters and the JSON body the document
  * declares. A route file that is already there keeps its handlers. Returns the files written.
  */
-export function voidCreator(config: VoidCreatorConfig) {
+function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: VoidCreatorConfig) {
   return Effect.gen(function* () {
-    const openapi = yield* parseOpenAPI(config.input)
+    const openapi = yield* parseOpenAPI(input)
     const adapter = makeAdapter(config.schema ?? 'zod')
     const { files, unsupported } = collectRouteFiles(openapi, config.basePath)
     if (unsupported.length > 0) {
@@ -120,5 +121,28 @@ export function voidCreator(config: VoidCreatorConfig) {
       { concurrency: 'unbounded' },
     )
     return [...components.files.map((file) => file.path), ...written]
+  })
+}
+
+/** Writes Void's schema file from the Prisma schema of the `db` block. Returns the file written. */
+function writeDbSchema(db: NonNullable<VoidCreatorConfig['db']>, config: VoidCreatorConfig) {
+  return Effect.gen(function* () {
+    const output = db.output ?? DEFAULT_DB_OUTPUT
+    const voidSchema = yield* loadVoidSchema()
+    const code = yield* makeDbSchema(db, voidSchema)
+    yield* emit(code, output, config)
+    return [output]
+  })
+}
+
+/**
+ * Runs a config: the schema file of its `db` block, and the components and routes of its
+ * `input` document. Returns the files written.
+ */
+export function voidCreator(config: VoidCreatorConfig) {
+  return Effect.gen(function* () {
+    const schema = config.db === undefined ? [] : yield* writeDbSchema(config.db, config)
+    const routes = config.input === undefined ? [] : yield* writeRoutes(config.input, config)
+    return [...schema, ...routes]
   })
 }

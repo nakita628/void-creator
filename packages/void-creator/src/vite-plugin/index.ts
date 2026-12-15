@@ -28,15 +28,26 @@ function generate(inline: VoidCreatorConfig | undefined, reload: boolean) {
 }
 
 /**
- * Regenerates the routes when the dev server or a build starts, and whenever the document or
- * `void-creator.config.ts` changes. List it before `voidPlugin()`, so Void scans the routes that
+ * The files a config is generated from: the document, unless it is behind a URL, and the Prisma
+ * schema.
+ */
+function watchedFiles(config: VoidCreatorConfig) {
+  return [
+    ...(config.input === undefined || /^https?:\/\//u.test(config.input) ? [] : [config.input]),
+    ...(config.db === undefined ? [] : [config.db.input]),
+  ]
+}
+
+/**
+ * Regenerates the routes when the dev server or a build starts, and whenever the document, the Prisma
+ * schema or `void-creator.config.ts` changes. List it before `voidPlugin()`, so Void scans the routes that
  * were just written. Without an argument it runs `./void-creator.config.ts`.
  *
  * The return type is `any` so that consumers need no Vite types of a matching version.
  */
 export function voidCreatorVite(inline?: VoidCreatorConfig): any {
-  const state: { input: string | undefined; pending: Promise<void> } = {
-    input: undefined,
+  const state: { inputs: readonly string[]; pending: Promise<void> } = {
+    inputs: [],
     pending: Promise.resolve(),
   }
   async function regenerate(reload: boolean) {
@@ -44,10 +55,9 @@ export function voidCreatorVite(inline?: VoidCreatorConfig): any {
       const { config, written } = await Effect.runPromise(
         generate(inline, reload).pipe(Effect.provide(NodeFileSystem.layer)),
       )
-      state.input = /^https?:\/\//u.test(config.input)
-        ? undefined
-        : path.resolve(process.cwd(), config.input)
-      console.log(`🌌 void-creator: ${config.input} → ${String(written.length)} files ✅`)
+      state.inputs = watchedFiles(config).map((file) => path.resolve(process.cwd(), file))
+      const sources = [config.db?.input, config.input].filter((source) => source !== undefined)
+      console.log(`🌌 void-creator: ${sources.join(', ')} → ${String(written.length)} files ✅`)
     } catch (error) {
       console.error(`🌌 void-creator: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -67,14 +77,14 @@ export function voidCreatorVite(inline?: VoidCreatorConfig): any {
     configureServer(server: ViteDevServer) {
       server.watcher.add(configFile)
       void state.pending.then(() => {
-        if (state.input !== undefined) server.watcher.add(state.input)
+        server.watcher.add(state.inputs)
         return undefined
       })
       server.watcher.on('all', (_eventType, filePath) => {
         const changed = path.resolve(filePath)
-        if (changed !== configFile && changed !== state.input) return
+        if (changed !== configFile && !state.inputs.includes(changed)) return
         void enqueue(true).then(() => {
-          if (state.input !== undefined) server.watcher.add(state.input)
+          server.watcher.add(state.inputs)
           return undefined
         })
       })

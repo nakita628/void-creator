@@ -1,0 +1,35 @@
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id    String @id
+  email String @unique
+  name  String
+  posts Post[]
+
+  @@map("user")
+}
+
+model Post {
+  id        String    @id
+  title     String
+  body      String
+  published Boolean   @default(false)
+  createdAt DateTime  @default(now()) @map("created_at")
+  authorId  String    @map("author_id")
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments  Comment[]
+
+  @@index([authorId])
+  @@map("post")
+}
+
+model Comment {
+  id     String @id
+  body   String
+  postId String @map("post_id")
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("comment")
+}
