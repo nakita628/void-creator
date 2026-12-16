@@ -269,6 +269,30 @@ export const POST = defineHandler.withValidator({ body: NewPetSchema })(async (c
     )
   })
 
+  it('writes the code extensions of a schema into it', async () => {
+    const schemas = {
+      ...SPEC.components.schemas,
+      Title: { type: 'string', 'x-transform': 'v.transform((input) => input.trim())' },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, components: { schemas } }))
+    await run({ input: 'openapi.json', schema: 'valibot' })
+    expect(fs.readFileSync('src/components/index.ts', 'utf8')).toBe(
+      `import * as v from 'valibot'
+
+export const NewPetSchema = v.object({ name: v.string() })
+
+export type NewPet = v.InferOutput<typeof NewPetSchema>
+
+export const TitleSchema = v.pipe(
+  v.string(),
+  v.transform((input) => input.trim()),
+)
+
+export type Title = v.InferOutput<typeof TitleSchema>
+`,
+    )
+  })
+
   it('imports the components through the path alias, on regeneration too', async () => {
     await run({ input: 'openapi.json' })
     const relative = fs.readFileSync('routes/pets.ts', 'utf8')

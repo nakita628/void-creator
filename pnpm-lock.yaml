@@ -98,8 +98,8 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
       oas-truth:
-        specifier: ^0.16.0
-        version: 0.16.1(@apidevtools/swagger-parser@13.1.0(openapi-types@12.1.3))(@types/json-schema@7.0.15)(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/openapi3@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))(@typespec/openapi@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))))(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
+        specifier: ^0.19.0
+        version: 0.19.0(@apidevtools/swagger-parser@13.1.0(openapi-types@12.1.3))(@types/json-schema@7.0.15)(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/openapi3@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))(@typespec/openapi@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))))(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
       oxc-parser:
         specifier: ^0.159.0
         version: 0.159.0
@@ -3958,8 +3958,8 @@ packages:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
 
-  oas-truth@0.16.1:
-    resolution: {integrity: sha512-mys16uhETY7PGpLfxLrTKV2uyv94VsyddYdI+KJJeDl9hv02FibYef7GQ/B1qvuZIeGPpjgNF1xj/mr7B/w8ag==}
+  oas-truth@0.19.0:
+    resolution: {integrity: sha512-2ejbLNbtK+c15BuI9DKlzjESKG7wBrQD3dpYxLTJtGwda65BwwDPdeLrFmlFjtiFcY0Z3Nl+KxJrMOvlQ/1vIw==}
     peerDependencies:
       '@apidevtools/swagger-parser': '>=12.0.0 <14.0.0'
       '@typespec/compiler': '>=1.11.0 <2.0.0'
@@ -4221,8 +4221,8 @@ packages:
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
 
-  schema-truth@0.17.0:
-    resolution: {integrity: sha512-yfpKui4ppTT+nsMTVjShKEi6Y+VvpnIuRcnhHM5vNksnEHH6b95jH1ZSK3YO8D9gNDJFE/P3fKebJYt5UoVrkQ==}
+  schema-truth@0.18.0:
+    resolution: {integrity: sha512-n8hI24oNCu2usboGN/7XpI1x+hMEhm8woFDMbYhQf/8RdQn4bHpI0YdPRbHStW0rCe7L0bBQks9r+a02z8BC5g==}
     hasBin: true
 
   section-matter@1.0.0:
@@ -7747,12 +7747,12 @@ snapshots:
 
   node-releases@2.0.69: {}
 
-  oas-truth@0.16.1(@apidevtools/swagger-parser@13.1.0(openapi-types@12.1.3))(@types/json-schema@7.0.15)(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/openapi3@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))(@typespec/openapi@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))))(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
+  oas-truth@0.19.0(@apidevtools/swagger-parser@13.1.0(openapi-types@12.1.3))(@types/json-schema@7.0.15)(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/openapi3@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))(@typespec/openapi@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))))(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
     dependencies:
       '@apidevtools/swagger-parser': 13.1.0(openapi-types@12.1.3)
       '@typespec/compiler': 1.19.0(@types/node@26.6.6)
       '@typespec/openapi3': 1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6)))(@typespec/openapi@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))(@typespec/http@1.19.0(@typespec/compiler@1.19.0(@types/node@26.6.6))))
-      schema-truth: 0.17.0(@types/json-schema@7.0.15)(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
+      schema-truth: 0.18.0(@types/json-schema@7.0.15)(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@astrojs/compiler-rs'
       - '@types/json-schema'
@@ -8095,7 +8095,7 @@ snapshots:
 
   safer-buffer@2.1.2: {}
 
-  schema-truth@0.17.0(@types/json-schema@7.0.15)(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
+  schema-truth@0.18.0(@types/json-schema@7.0.15)(redis@6.4.0)(svelte@5.61.0)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(svelte@5.61.0)(tsx@4.23.16)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
     dependencies:
       '@apidevtools/json-schema-ref-parser': 16.1.1(@types/json-schema@7.0.15)
       '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.4.0)

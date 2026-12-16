@@ -51,6 +51,11 @@ export default defineConfig({
 })
 ```
 
+The code extensions of a schema are written into the generated schema as they are, so only take
+them from a document you trust. They are `x-refine`, `x-transform`, `x-pipe`, `x-codec` and
+`x-preprocess` for zod, `x-check`, `x-transform` and `x-pipe` for valibot, and `x-narrow`,
+`x-morph` and `x-pipe` for arktype.
+
 ## Hooks
 
 A block per library writes the hooks that call the routes, over the typed `fetch` of the client
