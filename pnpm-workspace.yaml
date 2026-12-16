@@ -7,7 +7,7 @@ allowBuilds:
   vue-demi: false
   workerd: false
 minimumReleaseAgeExclude:
-  - oas-truth@0.16.0
+  - oas-truth@0.19.0
   - schema-truth@0.16.0
   - '@void/deploy-cloudflare@1.15.1'
   - '@void/deploy-core@1.15.1'
