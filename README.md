@@ -54,67 +54,44 @@ export default defineConfig({
 ## Database
 
 A `db` block writes Void's `db/schema.ts` from a Prisma schema, with
-[hekireki](https://github.com/nakita628/hekireki) 0.63.0 or later (`npm install -D hekireki`). A
-config names an `input`, a `db` block, or both.
+[hekireki](https://github.com/nakita628/hekireki) (`npm install -D hekireki`). A config names an
+`input`, a `db` block, or both.
 
 ```ts
+import auth from './auth.ts'
+
 export default defineConfig({
   input: 'openapi.yaml',
   db: {
     input: 'prisma/schema.prisma',
     output: 'db/schema.ts', // the default
     relation: true, // each table's `relations`, for `db.query`
-    auth: true,
+    auth: { options: auth }, // leave the Better Auth tables to Void's `@auth-schema`
+    er: { output: ['docs/er.md', 'docs/er.dbml', 'docs/er.svg'] },
+    docs: { output: 'docs/schema' },
   },
 })
 ```
 
-`relation: true` imports `relations` from `drizzle-orm`, so the project installs it beside Void
-(`npm install drizzle-orm`). [examples/blog](https://github.com/nakita628/void-creator/tree/main/examples/blog)
-is a project with a `db` block.
+- **`auth`** writes the Better Auth models (`User`, `Session`, ...) into the Prisma schema, leaves
+  their tables out of `db/schema.ts`, and points a foreign key to one at the table Void exports
+  (`userTable` of `@auth-schema`). The tables come from the functions Better Auth exports, for the
+  options and plugins of your `auth.ts`. See [Auth](https://github.com/nakita628/void-creator/blob/main/docs/auth.md).
+- **`er`** and **`docs`** write the ER diagram (Mermaid, DBML, SVG, PNG) and the docs of the same
+  Prisma schema, the auth tables among them. See [ER diagram and docs](https://github.com/nakita628/void-creator/blob/main/docs/er-and-docs.md).
 
-Void owns the Better Auth tables: it generates them into `.void/better-auth-schema.ts`, exports
-them as `@auth-schema`, and they are not to be declared again in `db/schema.ts`. With
-`auth: true`, void-creator leaves out every model whose table is one of them, and points a
-foreign key to one at the table Void exports. The tables come from `getAuthTables` of
-`better-auth/db`, the function Void generates its auth schema with, so `void prepare` does not
-have to run first. void-creator depends on better-auth for it; there is nothing to install.
+## Docs
 
-```ts
-// db/schema.ts
-import { userTable } from '@auth-schema'
-
-export const post = sqliteTable(
-  'post',
-  { id: text('id').notNull(), authorId: text('author_id').notNull() },
-  (table) => [
-    primaryKey({ columns: [table.id] }),
-    foreignKey({
-      name: 'post_author_id_fkey',
-      columns: [table.authorId],
-      foreignColumns: [userTable.id],
-    }).onDelete('cascade'),
-  ],
-)
-```
-
-`auth: true` is Better Auth's own tables: `user`, `session`, `account` and `verification`. An
-object takes the Better Auth options of the auth config, as far as they decide the tables: the
-`plugins`, which add theirs, and a `modelName` that renames one. `tables` adds tables by hand, as
-the SQL table name and the name it is exported under.
-
-```ts
-import { organization } from 'better-auth/plugins'
-
-auth: {
-  options: {
-    user: { modelName: 'users' },
-    plugins: [organization()],
-  },
-  module: '@auth-schema', // the default
-  tables: { audit_log: 'auditTable' },
-}
-```
+| Guide                                                                                          | What it covers                                                 |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [Getting started](https://github.com/nakita628/void-creator/blob/main/docs/getting-started.md) | Install, the first run, and what is written where              |
+| [Command line](https://github.com/nakita628/void-creator/blob/main/docs/cli.md)                | `void-creator` with a document, with flags, with a config file |
+| [Config reference](https://github.com/nakita628/void-creator/blob/main/docs/config.md)         | Every option of `void-creator.config.ts`                       |
+| [Routes](https://github.com/nakita628/void-creator/blob/main/docs/routes.md)                   | OpenAPI / TypeSpec to `defineHandler` route files              |
+| [Database](https://github.com/nakita628/void-creator/blob/main/docs/database.md)               | Prisma schema to Void's `db/schema.ts`                         |
+| [Auth](https://github.com/nakita628/void-creator/blob/main/docs/auth.md)                       | Better Auth tables, Prisma models and plugins                  |
+| [ER diagram and docs](https://github.com/nakita628/void-creator/blob/main/docs/er-and-docs.md) | Mermaid, DBML, SVG, PNG and the schema's docs                  |
+| [Vite plugin](https://github.com/nakita628/void-creator/blob/main/docs/vite-plugin.md)         | Regenerating while the dev server runs                         |
 
 ## Vite plugin
 

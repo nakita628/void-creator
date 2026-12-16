@@ -36,6 +36,8 @@ describe('parseConfig', () => {
         output: 'db/schema.ts',
         relation: true,
         auth: { options: { plugins: [] }, tables: { user: 'userTable' } },
+        er: { output: ['docs/er.md', 'docs/er.svg'], theme: 'dark', wireStyle: 'orthogonal' },
+        docs: { output: 'docs/schema', client: 'drizzle' },
       },
     }
     await expect(Effect.runPromise(parseConfig(config))).resolves.toStrictEqual(config)

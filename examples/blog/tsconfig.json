@@ -5,7 +5,10 @@
     "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@auth-schema": ["./.void/better-auth-schema.ts"]
+    }
   },
-  "include": ["db"]
+  "include": ["db", "auth.ts"]
 }

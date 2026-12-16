@@ -6,8 +6,8 @@ import {
   primaryKey,
   sqliteTable,
   text,
-  uniqueIndex,
 } from 'void/schema-d1'
+import { userTable } from '@auth-schema'
 import { relations } from 'drizzle-orm'
 
 const utcDateTime = customType<{ data: Date; driverData: string | number }>({
@@ -33,12 +33,6 @@ const utcNow = (() => {
   }
 })()
 
-export const user = sqliteTable(
-  'user',
-  { id: text('id').notNull(), email: text('email').notNull(), name: text('name').notNull() },
-  (table) => [primaryKey({ columns: [table.id] }), uniqueIndex('user_email_key').on(table.email)],
-)
-
 export const post = sqliteTable(
   'post',
   {
@@ -55,7 +49,7 @@ export const post = sqliteTable(
     foreignKey({
       name: 'post_author_id_fkey',
       columns: [table.authorId],
-      foreignColumns: [user.id],
+      foreignColumns: [userTable.id],
     })
       .onDelete('cascade')
       .onUpdate('cascade'),
@@ -73,10 +67,8 @@ export const comment = sqliteTable(
   ],
 )
 
-export const userRelations = relations(user, ({ many }) => ({ posts: many(post) }))
-
 export const postRelations = relations(post, ({ one, many }) => ({
-  author: one(user, { fields: [post.authorId], references: [user.id] }),
+  author: one(userTable, { fields: [post.authorId], references: [userTable.id] }),
   comments: many(comment),
 }))
 

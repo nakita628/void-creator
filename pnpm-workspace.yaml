@@ -16,4 +16,4 @@ minimumReleaseAgeExclude:
   - void@1.15.1
   - er-chart@0.2.0
   - er-sql@0.1.1
-  - hekireki@0.63.0
+  - hekireki@0.65.0

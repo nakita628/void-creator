@@ -4,14 +4,14 @@
   "type": "module",
   "scripts": {
     "generate": "void-creator",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "void prepare && tsc --noEmit"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
     "void": "^1.15.1"
   },
   "devDependencies": {
-    "hekireki": "^0.63.0",
+    "hekireki": "^0.65.0",
     "typescript": "^5.9.3",
     "void-creator": "workspace:*"
   }

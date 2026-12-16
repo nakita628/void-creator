@@ -5,8 +5,18 @@ import type { ComponentAdapter, OpenAPI } from 'oas-truth'
 import { makeAdapter } from 'oas-truth'
 
 import type { VoidCreatorConfig } from '../config/index.js'
-import { DEFAULT_DB_OUTPUT, loadVoidSchema, makeDbSchema } from '../db/index.js'
-import { mkdir, readFile, unlink, writeFile } from '../file/index.js'
+import type { OutputFile } from '../db/index.js'
+import {
+  DEFAULT_DB_OUTPUT,
+  loadErDiagram,
+  loadSchemaDocs,
+  loadVoidSchema,
+  makeDbSchema,
+  makeDocs,
+  makeErDiagrams,
+  writeAuthModels,
+} from '../db/index.js'
+import { mkdir, readFile, unlink, writeFile, writeOutput } from '../file/index.js'
 import { fmt } from '../format/index.js'
 import { makeRoute } from '../generator/route.js'
 import { makeImports, stripComments, toImportEntries } from '../helper/imports.js'
@@ -124,14 +134,33 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
   })
 }
 
-/** Writes Void's schema file from the Prisma schema of the `db` block. Returns the file written. */
+/** Writes a file that is not code of the project's, as it is. Returns its path. */
+function writeOutputFile(file: OutputFile) {
+  return Effect.gen(function* () {
+    yield* mkdir(path.dirname(file.path))
+    yield* writeOutput(file.path, file.content)
+    return file.path
+  })
+}
+
+/**
+ * Writes Void's schema file from the Prisma schema of the `db` block, after the models of Better
+ * Auth are written into that Prisma schema, and the ER diagram and the docs of that Prisma schema
+ * when the block asks for them. Returns the files written.
+ */
 function writeDbSchema(db: NonNullable<VoidCreatorConfig['db']>, config: VoidCreatorConfig) {
   return Effect.gen(function* () {
     const output = db.output ?? DEFAULT_DB_OUTPUT
     const voidSchema = yield* loadVoidSchema()
+    const prisma = (yield* writeAuthModels(db)) ? [db.input] : []
     const code = yield* makeDbSchema(db, voidSchema)
     yield* emit(code, output, config)
-    return [output]
+    const diagrams = db.er === undefined ? [] : yield* makeErDiagrams(db, yield* loadErDiagram())
+    const docs = db.docs === undefined ? [] : yield* makeDocs(db, yield* loadSchemaDocs())
+    const written = yield* Effect.forEach([...diagrams, ...docs], writeOutputFile, {
+      concurrency: 'unbounded',
+    })
+    return [...prisma, output, ...written]
   })
 }
 

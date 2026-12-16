@@ -97,6 +97,12 @@ const DbAuthSchema = Schema.Struct({
       },
     ),
   ),
+  /**
+   * Also write the models of Better Auth (`User`, `Session`, ...) into the Prisma schema, so the
+   * project's own models can relate to them (default `true`). `false` leaves the Prisma schema
+   * as it is: the models mapped to the auth tables are then written by hand.
+   */
+  models: Schema.optionalKey(Schema.Boolean),
   /** What `db/schema.ts` imports the tables from (default `'@auth-schema'`). */
   module: Schema.optionalKey(
     Schema.String.check(
@@ -117,6 +123,41 @@ const DbAuthSchema = Schema.Struct({
   ),
 })
 
+const ThemeSchema = Schema.Literals(['light', 'dark'])
+
+const WireStyleSchema = Schema.Literals(['curved', 'orthogonal'])
+
+const ErOutputSchema = Schema.String.check(
+  Schema.isPattern(/\.(?:md|dbml|svg|png)$/u, {
+    message: 'must be a .md | .dbml | .svg | .png file',
+  }),
+)
+
+/** The ER diagram of the Prisma schema, written by hekireki's `erDiagram` (hekireki 0.65.0). */
+const DbErSchema = Schema.Struct({
+  /**
+   * The file, or the files, one per format: Mermaid in Markdown (`.md`), DBML (`.dbml`), or a
+   * drawing (`.svg`, `.png`).
+   */
+  output: Schema.Union([ErOutputSchema, Schema.Array(ErOutputSchema)]),
+  /** The colours of a drawing (default `'light'`). */
+  theme: Schema.optionalKey(ThemeSchema),
+  /** How the wires of a drawing run (default `'curved'`). */
+  wireStyle: Schema.optionalKey(WireStyleSchema),
+})
+
+/** The docs of the Prisma schema, written by hekireki's `schemaDocs` (hekireki 0.65.0). */
+const DbDocsSchema = Schema.Struct({
+  /** The directory `README.md`, `er.svg` and `tables/<Model>.svg` are written into. */
+  output: PathSchema,
+  /** The colours of the drawings (default `'light'`). */
+  theme: Schema.optionalKey(ThemeSchema),
+  /** How the wires of the drawings run (default `'curved'`). */
+  wireStyle: Schema.optionalKey(WireStyleSchema),
+  /** The library the queries are written in (default `'prisma'`). */
+  client: Schema.optionalKey(Schema.Literals(['prisma', 'drizzle', 'kysely'])),
+})
+
 const DbSchema = Schema.Struct({
   /** The Prisma schema the tables are written from. */
   input: PrismaInputSchema,
@@ -128,6 +169,10 @@ const DbSchema = Schema.Struct({
   relation: Schema.optionalKey(Schema.Boolean),
   /** `true` is Better Auth's own tables; an object says which options and plugins add to them. */
   auth: Schema.optionalKey(Schema.Union([Schema.Boolean, DbAuthSchema])),
+  /** Also write the ER diagram of the Prisma schema, the auth tables among them. */
+  er: Schema.optionalKey(DbErSchema),
+  /** Also write the docs of the Prisma schema, the auth tables among them. */
+  docs: Schema.optionalKey(DbDocsSchema),
 })
 
 const ConfigSchema = Schema.Struct({
