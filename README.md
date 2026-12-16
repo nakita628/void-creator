@@ -103,6 +103,10 @@ export default defineConfig({
 })
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/nakita628/void-creator/blob/main/CONTRIBUTING.md) for the setup, the checks and the dependency updates.
+
 ## License
 
 Distributed under the MIT License. See [LICENSE](https://github.com/nakita628/void-creator?tab=MIT-1-ov-file) for more information.
