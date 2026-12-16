@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import type { BetterAuthOptions } from 'better-auth'
 import { Data, Effect, FileSystem, Schema, SchemaIssue } from 'effect'
 import type { FormatConfig } from 'oxfmt'
 
@@ -46,6 +47,12 @@ const InputSchema = Schema.declare<
   { message: 'must be .yaml | .yml | .json | .tsp, or an http(s) URL' },
 )
 
+/** The same construction as `InputSchema`, for the Prisma schema a `db` block reads. */
+const PrismaInputSchema = Schema.declare<`${string}.prisma`>(
+  Schema.is(Schema.TemplateLiteral([Schema.String, Schema.Literal('.prisma')])),
+  { message: 'must be a .prisma file' },
+)
+
 const PathSchema = Schema.String.check(
   Schema.isPattern(/./u, { message: 'must be a file or directory path' }),
 )
@@ -71,9 +78,111 @@ const TargetSchema = Schema.Union([
   }),
 ])
 
+/**
+ * The tables Void's Better Auth owns. Void generates them into `.void/better-auth-schema.ts` and
+ * hands them out as `@auth-schema`, so `db/schema.ts` must not declare them again: a model
+ * mapped to one is left out, and a foreign key to it references the table Void exports.
+ */
+const DbAuthSchema = Schema.Struct({
+  /**
+   * The Better Auth options of the project's auth config, as far as they decide the tables:
+   * `plugins`, and a `modelName` that renames a table. Without them the tables are Better Auth's
+   * own (`user`, `session`, `account`, `verification`).
+   */
+  options: Schema.optionalKey(
+    Schema.declare<BetterAuthOptions>(
+      (value): value is BetterAuthOptions => typeof value === 'object' && value !== null,
+      {
+        message: 'must be the Better Auth options',
+      },
+    ),
+  ),
+  /**
+   * Also write the models of Better Auth (`User`, `Session`, ...) into the Prisma schema, so the
+   * project's own models can relate to them (default `true`). `false` leaves the Prisma schema
+   * as it is: the models mapped to the auth tables are then written by hand.
+   */
+  models: Schema.optionalKey(Schema.Boolean),
+  /** What `db/schema.ts` imports the tables from (default `'@auth-schema'`). */
+  module: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(/./u, { message: "must be a module specifier such as '@auth-schema'" }),
+    ),
+  ),
+  /**
+   * SQL table name to the name it is exported under (`{ user: 'userTable' }`). These are added
+   * to the tables of `options`.
+   */
+  tables: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.String.check(
+        Schema.isPattern(/^[A-Za-z_$][\w$]*$/u, { message: 'must be an exported name' }),
+      ),
+    ),
+  ),
+})
+
+const ThemeSchema = Schema.Literals(['light', 'dark'])
+
+const WireStyleSchema = Schema.Literals(['curved', 'orthogonal'])
+
+const ErOutputSchema = Schema.String.check(
+  Schema.isPattern(/\.(?:md|dbml|svg|png)$/u, {
+    message: 'must be a .md | .dbml | .svg | .png file',
+  }),
+)
+
+/** The ER diagram of the Prisma schema, written by hekireki's `erDiagram` (hekireki 0.65.0). */
+const DbErSchema = Schema.Struct({
+  /**
+   * The file, or the files, one per format: Mermaid in Markdown (`.md`), DBML (`.dbml`), or a
+   * drawing (`.svg`, `.png`).
+   */
+  output: Schema.Union([ErOutputSchema, Schema.Array(ErOutputSchema)]),
+  /** The colours of a drawing (default `'light'`). */
+  theme: Schema.optionalKey(ThemeSchema),
+  /** How the wires of a drawing run (default `'curved'`). */
+  wireStyle: Schema.optionalKey(WireStyleSchema),
+})
+
+/** The docs of the Prisma schema, written by hekireki's `schemaDocs` (hekireki 0.65.0). */
+const DbDocsSchema = Schema.Struct({
+  /** The directory `README.md`, `er.svg` and `tables/<Model>.svg` are written into. */
+  output: PathSchema,
+  /** The colours of the drawings (default `'light'`). */
+  theme: Schema.optionalKey(ThemeSchema),
+  /** How the wires of the drawings run (default `'curved'`). */
+  wireStyle: Schema.optionalKey(WireStyleSchema),
+  /** The library the queries are written in (default `'prisma'`). */
+  client: Schema.optionalKey(Schema.Literals(['prisma', 'drizzle', 'kysely'])),
+})
+
+const DbSchema = Schema.Struct({
+  /** The Prisma schema the tables are written from. */
+  input: PrismaInputSchema,
+  /** Void's schema file (default `'db/schema.ts'`). */
+  output: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/\.ts$/u, { message: 'must be a .ts file' })),
+  ),
+  /** Also write each table's `relations`, which `db.query` reads `with` from. */
+  relation: Schema.optionalKey(Schema.Boolean),
+  /** `true` is Better Auth's own tables; an object says which options and plugins add to them. */
+  auth: Schema.optionalKey(Schema.Union([Schema.Boolean, DbAuthSchema])),
+  /** Also write the ER diagram of the Prisma schema, the auth tables among them. */
+  er: Schema.optionalKey(DbErSchema),
+  /** Also write the docs of the Prisma schema, the auth tables among them. */
+  docs: Schema.optionalKey(DbDocsSchema),
+})
+
 const ConfigSchema = Schema.Struct({
-  /** `.yaml`, `.yml`, `.json`, `.tsp`, or the http(s) URL of an OpenAPI document. */
-  input: InputSchema,
+  /**
+   * `.yaml`, `.yml`, `.json`, `.tsp`, or the http(s) URL of an OpenAPI document, which the
+   * routes are written from. A config names an `input`, a `db` block, or both.
+   */
+  input: Schema.optionalKey(InputSchema),
+  /** Writes Void's `db/schema.ts` from a Prisma schema. Needs `hekireki` installed. */
+  db: Schema.optionalKey(DbSchema),
   /** The validation library of the generated schemas (default `'zod'`). */
   schema: Schema.optionalKey(Schema.Literals(SCHEMA_LIBRARIES)),
   /** Void's routes directory (default `'routes'`; `'src/routes'` with `sourceDir: 'src'`). */
@@ -128,6 +237,8 @@ export type VoidCreatorConfig = typeof ConfigSchema.Type
 
 export type ComponentsTarget = typeof TargetSchema.Type
 
+export type DbConfig = typeof DbSchema.Type
+
 export class ConfigError extends Data.TaggedError('ConfigError')<{
   readonly message: string
   /** The config file is not there, as opposed to being there and wrong. */
@@ -143,17 +254,25 @@ const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1()
  * listing every consequence of it.
  */
 export function parseConfig(config: unknown) {
-  return decodeConfig(config).pipe(
-    Effect.mapError((error) => {
-      const issue = formatIssue(error.issue).issues[0]
-      if (issue === undefined) return new ConfigError({ message: 'Invalid config' })
-      const path = (issue.path ?? [])
-        .map((segment) => String(typeof segment === 'object' ? segment.key : segment))
-        .join('.')
-      const prefix = path === '' ? '' : `${path}: `
-      return new ConfigError({ message: `Invalid config: ${prefix}${issue.message}` })
-    }),
-  )
+  return Effect.gen(function* () {
+    const decoded = yield* decodeConfig(config).pipe(
+      Effect.mapError((error) => {
+        const issue = formatIssue(error.issue).issues[0]
+        if (issue === undefined) return new ConfigError({ message: 'Invalid config' })
+        const path = (issue.path ?? [])
+          .map((segment) => String(typeof segment === 'object' ? segment.key : segment))
+          .join('.')
+        const prefix = path === '' ? '' : `${path}: `
+        return new ConfigError({ message: `Invalid config: ${prefix}${issue.message}` })
+      }),
+    )
+    if (decoded.input === undefined && decoded.db === undefined) {
+      return yield* new ConfigError({
+        message: 'Invalid config: name an `input` document, a `db` block, or both',
+      })
+    }
+    return decoded
+  })
 }
 
 // A module specifier is imported once per process, so a reload of the same config file

@@ -47,3 +47,23 @@ export function writeFile(path: string, content: string) {
     yield* fs.writeFileString(path, content)
   })
 }
+
+/**
+ * Writes a text or a binary file, leaving it untouched when the contents already match, as
+ * `writeFile` does for text.
+ */
+export function writeOutput(path: string, content: string | Uint8Array) {
+  return Effect.gen(function* () {
+    if (typeof content === 'string') {
+      yield* writeFile(path, content)
+      return
+    }
+    const fs = yield* FileSystem.FileSystem
+    const existing = yield* fs.readFile(path).pipe(Effect.orElseSucceed(() => null))
+    const isSame =
+      existing !== null &&
+      existing.length === content.length &&
+      existing.every((byte, index) => byte === content[index])
+    if (!isSame) yield* fs.writeFile(path, content)
+  })
+}

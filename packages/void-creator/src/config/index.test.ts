@@ -29,6 +29,23 @@ describe('parseConfig', () => {
     await expect(Effect.runPromise(parseConfig(config))).resolves.toStrictEqual(config)
   })
 
+  it('accepts a db block, with or without a document', async () => {
+    const config = {
+      db: {
+        input: 'prisma/schema.prisma',
+        output: 'db/schema.ts',
+        relation: true,
+        auth: { options: { plugins: [] }, tables: { user: 'userTable' } },
+        er: { output: ['docs/er.md', 'docs/er.svg'], theme: 'dark', wireStyle: 'orthogonal' },
+        docs: { output: 'docs/schema', client: 'drizzle' },
+      },
+    }
+    await expect(Effect.runPromise(parseConfig(config))).resolves.toStrictEqual(config)
+    await expect(
+      messageOf({ input: 'a.yaml', db: { input: 'schema.prisma', auth: true } }),
+    ).resolves.toBe('ok')
+  })
+
   it.each([
     [
       { input: 'openapi.txt' },
@@ -42,6 +59,16 @@ describe('parseConfig', () => {
     [
       { input: 'a.yaml', components: { schemas: { output: 'src/schemas.ts', split: true } } },
       'Invalid config: components.schemas.output: must be a directory, not a .ts file',
+    ],
+    [{}, 'Invalid config: name an `input` document, a `db` block, or both'],
+    [{ db: { input: 'schema.sql' } }, 'Invalid config: db.input: must be a .prisma file'],
+    [
+      { db: { input: 'schema.prisma', output: 'db' } },
+      'Invalid config: db.output: must be a .ts file',
+    ],
+    [
+      { db: { input: 'schema.prisma', auth: { tables: { user: 'user-table' } } } },
+      'Invalid config: db.auth.tables.user: must be an exported name',
     ],
   ])('names the field of %j', async (config, message) => {
     await expect(messageOf(config)).resolves.toBe(message)

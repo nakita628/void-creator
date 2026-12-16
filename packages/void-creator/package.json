@@ -1,9 +1,10 @@
 {
   "name": "void-creator",
   "version": "0.1.0",
-  "description": "void-creator is a code generator from OpenAPI to Void routes",
+  "description": "void-creator is a code generator from OpenAPI to Void routes, and from Prisma to the Void schema",
   "keywords": [
     "openapi",
+    "prisma",
     "void"
   ],
   "homepage": "https://github.com/nakita628/void-creator#readme",
@@ -42,6 +43,8 @@
   "dependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
     "@effect/platform-node": "4.1.7",
+    "auth": "^1.7.30",
+    "better-auth": "^1.7.30",
     "effect": "4.1.7",
     "oas-truth": "^0.16.0",
     "oxc-parser": "^0.159.0",

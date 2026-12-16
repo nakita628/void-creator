@@ -1,6 +1,7 @@
 # void-creator
 
-Generates [Void](https://void.cloud/) routes from an OpenAPI / TypeSpec document.
+Generates [Void](https://void.cloud/) routes from an OpenAPI / TypeSpec document, and Void's
+database schema from a Prisma schema.
 
 ```bash
 npm install -D void-creator
@@ -49,6 +50,48 @@ export default defineConfig({
   },
 })
 ```
+
+## Database
+
+A `db` block writes Void's `db/schema.ts` from a Prisma schema, with
+[hekireki](https://github.com/nakita628/hekireki) (`npm install -D hekireki`). A config names an
+`input`, a `db` block, or both.
+
+```ts
+import auth from './auth.ts'
+
+export default defineConfig({
+  input: 'openapi.yaml',
+  db: {
+    input: 'prisma/schema.prisma',
+    output: 'db/schema.ts', // the default
+    relation: true, // each table's `relations`, for `db.query`
+    auth: { options: auth }, // leave the Better Auth tables to Void's `@auth-schema`
+    er: { output: ['docs/er.md', 'docs/er.dbml', 'docs/er.svg'] },
+    docs: { output: 'docs/schema' },
+  },
+})
+```
+
+- **`auth`** writes the Better Auth models (`User`, `Session`, ...) into the Prisma schema, leaves
+  their tables out of `db/schema.ts`, and points a foreign key to one at the table Void exports
+  (`userTable` of `@auth-schema`). The tables come from the functions Better Auth exports, for the
+  options and plugins of your `auth.ts`. See [Auth](https://github.com/nakita628/void-creator/blob/main/docs/auth.md).
+- **`er`** and **`docs`** write the ER diagram (Mermaid, DBML, SVG, PNG) and the docs of the same
+  Prisma schema, the auth tables among them. See [ER diagram and docs](https://github.com/nakita628/void-creator/blob/main/docs/er-and-docs.md).
+
+## Docs
+
+| Guide                                                                                          | What it covers                                                 |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [Getting started](https://github.com/nakita628/void-creator/blob/main/docs/getting-started.md) | Install, the first run, and what is written where              |
+| [Command line](https://github.com/nakita628/void-creator/blob/main/docs/cli.md)                | `void-creator` with a document, with flags, with a config file |
+| [Config reference](https://github.com/nakita628/void-creator/blob/main/docs/config.md)         | Every option of `void-creator.config.ts`                       |
+| [Routes](https://github.com/nakita628/void-creator/blob/main/docs/routes.md)                   | OpenAPI / TypeSpec to `defineHandler` route files              |
+| [Database](https://github.com/nakita628/void-creator/blob/main/docs/database.md)               | Prisma schema to Void's `db/schema.ts`                         |
+| [Auth](https://github.com/nakita628/void-creator/blob/main/docs/auth.md)                       | Better Auth tables, Prisma models and plugins                  |
+| [ER diagram and docs](https://github.com/nakita628/void-creator/blob/main/docs/er-and-docs.md) | Mermaid, DBML, SVG, PNG and the schema's docs                  |
+| [Vite plugin](https://github.com/nakita628/void-creator/blob/main/docs/vite-plugin.md)         | Regenerating while the dev server runs                         |
 
 ## Vite plugin
 

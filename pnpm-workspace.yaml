@@ -2,6 +2,7 @@ packages:
   - packages/*
   - examples/*
 allowBuilds:
+  '@prisma/engines': false
   esbuild: false
   workerd: false
 minimumReleaseAgeExclude:
@@ -13,3 +14,6 @@ minimumReleaseAgeExclude:
   - '@void/isr@1.15.1'
   - '@void/platform@1.15.1'
   - void@1.15.1
+  - er-chart@0.2.0
+  - er-sql@0.1.1
+  - hekireki@0.65.0

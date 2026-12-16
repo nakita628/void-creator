@@ -119,8 +119,12 @@ function generate(args: Args) {
     const { voidCreator } = yield* Effect.promise(() => import('../core/index.js'))
     const written = yield* voidCreator(config)
     yield* Effect.forEach(written, (file) => Console.log(`  ${file}`))
+    const sources = [
+      ...(config.db === undefined ? [] : [config.db.input]),
+      ...(config.input === undefined ? [] : [`${config.input} (${config.schema ?? 'zod'})`]),
+    ]
     return yield* Console.log(
-      `🌌 void-creator: ${config.input} (${config.schema ?? 'zod'}) → ${String(written.length)} files ✅`,
+      `🌌 void-creator: ${sources.join(', ')} → ${String(written.length)} files ✅`,
     )
   }).pipe(
     Effect.mapError((error) =>
