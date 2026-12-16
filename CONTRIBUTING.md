@@ -22,7 +22,7 @@ The examples import the built package, so the build comes first.
 ```bash
 vp run build   # packages/void-creator/dist
 vp run test    # the tests of packages/void-creator
-vp run check   # oxfmt over the repository, then oxlint and the type check of the package
+vp run check   # oxfmt over the repository, oxlint and the type check of the package, pnpm lint
 ```
 
 `vp run fix` writes what `check` can fix by itself.
@@ -40,14 +40,25 @@ regenerate, and commit what a change to the generator rewrites there.
 ### Docs and workflows
 
 Markdown (`README.md`, `docs/`, this file) and the workflows in `.github/workflows` are formatted
-by oxfmt, so `vp run check` fails on one that is not, and `vp run fix` formats it. Nothing checks
-what a workflow does before it runs:
+by oxfmt, so `vp run check` fails on one that is not, and `vp run fix` formats it.
+
+The workflows are also linted, by `pnpm lint` (which `vp run check` ends with):
+[actionlint](https://github.com/rhysd/actionlint) for the syntax and
+[zizmor](https://docs.zizmor.sh) for the security posture. Neither is an npm dependency. A machine
+without them skips them with a note, and the Lint workflow always runs them, at the versions
+`.github/workflows/lint.yml` pins:
+
+```bash
+pipx install actionlint-py zizmor
+```
+
+What they do not see:
 
 - pin every action to a commit, with its `@vX.Y.Z` tag in a comment, as the existing steps do;
 - leave `permissions` as narrow as they are. `release.yml` holds the only write permissions, and
   npm Trusted Publishing matches its file name and its `release` environment;
-- a change to `test.yml` runs on its own pull request. A change to `release.yml` first runs on
-  `main`, so read it twice.
+- a change to `test.yml` or `lint.yml` runs on its own pull request. A change to `release.yml`
+  first runs on `main`, so read it twice.
 
 ## Pull requests
 
