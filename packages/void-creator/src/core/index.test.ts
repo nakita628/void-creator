@@ -35,6 +35,13 @@ function run(config: VoidCreatorConfig) {
   return Effect.runPromise(voidCreator(config).pipe(Effect.provide(NodeFileSystem.layer)))
 }
 
+/** The files the relative imports of a module name, from the working directory. */
+function resolved(file: string) {
+  return [...fs.readFileSync(file, 'utf8').matchAll(/from '(\.[^']*)'/gu)].map(
+    ([, specifier = '']) => path.relative('.', path.resolve(path.dirname(file), specifier)),
+  )
+}
+
 describe('voidCreator', () => {
   const origin = process.cwd()
   let dir: string
@@ -98,6 +105,40 @@ export const GET = defineHandler(async (c) => {
     await run({ input: 'openapi.json' })
     expect(fs.existsSync('routes/health.ts')).toBe(false)
     expect(fs.readFileSync('routes/health/index.ts', 'utf8')).toBe(edited)
+  })
+
+  it('keeps what a moved route file imports relatively', async () => {
+    await run({ input: 'openapi.json' })
+    const edited = `import { defineHandler } from 'void'
+import { NewPetSchema } from '../src/components'
+import { status } from '../src/status.js'
+
+export const GET = defineHandler(async (c) => c.json(NewPetSchema.parse(status())))
+`
+    fs.writeFileSync('routes/health.ts', edited)
+    await run({ input: 'openapi.json' })
+    expect(fs.readFileSync('routes/health.ts', 'utf8')).toBe(edited)
+    expect(resolved('routes/health.ts')).toStrictEqual(['src/components', 'src/status.js'])
+
+    // The path becomes a directory: the file moves a directory down.
+    const paths = { ...SPEC.paths, '/health/live': { get: { responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await run({ input: 'openapi.json' })
+    const moved = edited.replaceAll("'../src/", "'../../src/")
+    expect(fs.existsSync('routes/health.ts')).toBe(false)
+    expect(fs.readFileSync('routes/health/index.ts', 'utf8')).toBe(moved)
+    expect(resolved('routes/health/index.ts')).toStrictEqual(['src/components', 'src/status.js'])
+
+    // A file that is where it belongs is not moved again.
+    await run({ input: 'openapi.json' })
+    expect(fs.readFileSync('routes/health/index.ts', 'utf8')).toBe(moved)
+
+    // The path below is gone: the file moves back up.
+    fs.writeFileSync('openapi.json', JSON.stringify(SPEC))
+    await run({ input: 'openapi.json' })
+    expect(fs.existsSync('routes/health/index.ts')).toBe(false)
+    expect(fs.readFileSync('routes/health.ts', 'utf8')).toBe(edited)
+    expect(resolved('routes/health.ts')).toStrictEqual(['src/components', 'src/status.js'])
   })
 
   it('writes a file per schema, and the other kinds that have a block', async () => {

@@ -19,7 +19,7 @@ import {
 import { mkdir, readFile, unlink, writeFile, writeOutput } from '../file/index.js'
 import { fmt } from '../format/index.js'
 import { makeRoute } from '../generator/route.js'
-import { makeImports, stripComments, toImportEntries } from '../helper/imports.js'
+import { makeImports, rebaseImports, stripComments, toImportEntries } from '../helper/imports.js'
 import type { RouteFile } from '../helper/routes.js'
 import { collectRouteFiles } from '../helper/routes.js'
 import { mergeRouteFile, renderRouteFile } from '../merge/index.js'
@@ -81,10 +81,22 @@ function writeRouteFile(
       heads,
     )
     // A path that gains or loses a path below it changes its file name (`pets.ts`,
-    // `pets/index.ts`); what its user wrote under the other name moves with it.
+    // `pets/index.ts`); what its user wrote under the other name moves with it. The move is a
+    // directory down or up, so the relative imports are written again from where the file is now.
     const current = yield* readFile(output)
-    const moved = current === null && alternate !== undefined ? yield* readFile(alternate) : null
-    const existing = current ?? moved
+    const moved =
+      current === null && routeFile.alternate !== undefined && alternate !== undefined
+        ? yield* readFile(alternate)
+        : null
+    const existing =
+      current ??
+      (moved === null || routeFile.alternate === undefined
+        ? null
+        : rebaseImports(
+            moved,
+            path.posix.dirname(routeFile.alternate),
+            path.posix.dirname(routeFile.file),
+          ))
     const merged =
       existing === null
         ? renderRouteFile(importLines, routes)
