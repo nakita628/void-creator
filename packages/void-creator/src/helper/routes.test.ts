@@ -83,6 +83,38 @@ describe('collectRouteFiles', () => {
     expect(collisions).toStrictEqual([])
   })
 
+  it('names no other file for a route when that file is another route', () => {
+    const search = collectRouteFiles(
+      document({
+        '/search': { get: { responses } },
+        '/search/index': { get: { responses } },
+        '/search/index/status': { get: { responses } },
+      }),
+      undefined,
+    )
+    expect(search.collisions).toStrictEqual([])
+    expect(search.files.map((file) => [file.file, file.alternate])).toStrictEqual([
+      ['search/index', 'search'],
+      ['search/index/index', undefined],
+      ['search/index/status', 'search/index/status/index'],
+    ])
+
+    const root = collectRouteFiles(
+      document({
+        '/': { get: { responses } },
+        '/index': { get: { responses } },
+        '/index/status': { get: { responses } },
+      }),
+      undefined,
+    )
+    expect(root.collisions).toStrictEqual([])
+    expect(root.files.map((file) => [file.file, file.alternate])).toStrictEqual([
+      ['index', undefined],
+      ['index/index', undefined],
+      ['index/status', 'index/status/index'],
+    ])
+  })
+
   it('merges the parameters of the path and the operation, the operation winning', () => {
     const { files } = collectRouteFiles(
       {

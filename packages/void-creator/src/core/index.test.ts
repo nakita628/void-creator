@@ -141,6 +141,70 @@ export const GET = defineHandler(async (c) => c.json(NewPetSchema.parse(status()
     expect(resolved('routes/health.ts')).toStrictEqual(['src/components', 'src/status.js'])
   })
 
+  it.each(['get', 'post'])(
+    'leaves a route file to its path when a new %s path has it as its other name',
+    async (method) => {
+      const responses = { 200: { description: 'OK' } }
+      const paths = {
+        '/search': { get: { responses } },
+        '/search/index/status': { get: { responses } },
+      }
+      fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+      await run({ input: 'openapi.json' })
+      const parent = fs
+        .readFileSync('routes/search/index.ts', 'utf8')
+        .replace("c.json({ message: 'Not Implemented' }, 501)", "c.json({ owner: 'PARENT' })")
+      fs.writeFileSync('routes/search/index.ts', parent)
+
+      // `/search/index` is `search/index/index.ts`, and its other name is the file of `/search`.
+      const added = { ...paths, '/search/index': { [method]: { responses } } }
+      fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths: added }))
+      const child = `import { defineHandler } from 'void'
+
+export const ${method.toUpperCase()} = defineHandler(async (c) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`
+      await run({ input: 'openapi.json' })
+      expect(fs.readFileSync('routes/search/index.ts', 'utf8')).toBe(parent)
+      expect(fs.readFileSync('routes/search/index/index.ts', 'utf8')).toBe(child)
+
+      await run({ input: 'openapi.json' })
+      expect(fs.readFileSync('routes/search/index.ts', 'utf8')).toBe(parent)
+      expect(fs.readFileSync('routes/search/index/index.ts', 'utf8')).toBe(child)
+    },
+  )
+
+  it('moves a route file to its directory when the path below it is a literal index', async () => {
+    const responses = { 200: { description: 'OK' } }
+    const paths = { '/search': { get: { responses } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await run({ input: 'openapi.json' })
+    const parent = fs
+      .readFileSync('routes/search.ts', 'utf8')
+      .replace("c.json({ message: 'Not Implemented' }, 501)", "c.json({ owner: 'PARENT' })")
+    fs.writeFileSync('routes/search.ts', parent)
+
+    // `/search` moves to `search/index.ts` in the run that first writes `search/index/index.ts`.
+    const added = {
+      ...paths,
+      '/search/index': { get: { responses } },
+      '/search/index/status': { get: { responses } },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths: added }))
+    await run({ input: 'openapi.json' })
+    expect(fs.existsSync('routes/search.ts')).toBe(false)
+    expect(fs.readFileSync('routes/search/index.ts', 'utf8')).toBe(parent)
+    expect(fs.readFileSync('routes/search/index/index.ts', 'utf8')).toBe(
+      `import { defineHandler } from 'void'
+
+export const GET = defineHandler(async (c) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+  })
+
   it('writes a file per schema, and the other kinds that have a block', async () => {
     const components = {
       schemas: {
