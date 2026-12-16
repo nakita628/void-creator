@@ -5,4 +5,5 @@ the bump (`patch`, `minor` or `major`) and write a one-line summary. The summary
 in `packages/void-creator/CHANGELOG.md`.
 
 Once changesets reach `main`, `.github/workflows/release.yml` opens a `chore: bump version` pull
-request that applies them. Merging that pull request publishes the new version to npm.
+request that applies them, merges it, and publishes the new version to npm. Nobody has to approve
+or merge the bump pull request.
