@@ -5,6 +5,7 @@ import type { ComponentAdapter, OpenAPI } from 'oas-truth'
 import { makeAdapter } from 'oas-truth'
 
 import type { VoidCreatorConfig } from '../config/index.js'
+import { HOOK_LIBRARIES } from '../config/index.js'
 import type { OutputFile } from '../db/index.js'
 import {
   DEFAULT_DB_OUTPUT,
@@ -18,6 +19,8 @@ import {
 } from '../db/index.js'
 import { mkdir, readFile, unlink, writeFile, writeOutput } from '../file/index.js'
 import { fmt } from '../format/index.js'
+import type { HookLibrary, HookOperation } from '../generator/hooks.js'
+import { makeHooks } from '../generator/hooks.js'
 import { makeRoute } from '../generator/route.js'
 import { makeImports, rebaseImports, stripComments, toImportEntries } from '../helper/imports.js'
 import type { RouteFile } from '../helper/routes.js'
@@ -118,6 +121,48 @@ function writeRouteFile(
 }
 
 /**
+ * The operations of the route files as the hooks call them: by the pattern Void keys the route
+ * with in `RouteMap`, which is the route file without its `index`.
+ */
+function makeHookOperations(
+  files: readonly RouteFile[],
+  adapter: ComponentAdapter,
+  openapi: OpenAPI,
+): readonly HookOperation[] {
+  return files.flatMap((routeFile) =>
+    routeFile.operations.map((operation) => ({
+      name: `${operation.method} ${operation.path}`
+        .split(/[^A-Za-z0-9]+/u)
+        .filter((word) => word !== '')
+        .map((word, index) =>
+          index === 0
+            ? `${word.charAt(0)}${word.slice(1).toLowerCase()}`
+            : `${word.charAt(0).toUpperCase()}${word.slice(1)}`,
+        )
+        .join(''),
+      pattern: `/${routeFile.file}`.replace(/\/index$/u, '').replace(/^$/u, '/'),
+      method: operation.method,
+      hasInput: makeRoute(operation, adapter, openapi.components).hasInput,
+      paginated: operation.operation['x-pagination'] === true,
+    })),
+  )
+}
+
+/** Writes the hooks of one library, when the config has a block for it. Returns the files written. */
+function writeHooks(
+  library: HookLibrary,
+  operations: readonly HookOperation[],
+  config: VoidCreatorConfig,
+) {
+  return Effect.gen(function* () {
+    const output = config[library]?.output
+    if (output === undefined) return []
+    yield* emit(makeHooks(library, operations), output, config)
+    return [output]
+  })
+}
+
+/**
  * Parses the document and writes its components, then a Void route file per path: a
  * `defineHandler` per operation, validated by the parameters and the JSON body the document
  * declares. A route file that is already there keeps its handlers. Returns the files written.
@@ -144,6 +189,16 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
         message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
       })
     }
+    const libraries = HOOK_LIBRARIES.filter((library) => config[library] !== undefined)
+    const operations = libraries.length === 0 ? [] : makeHookOperations(files, adapter, openapi)
+    // Two operations of one name would be two hooks of one name, which is not a module.
+    const names = operations.map((operation) => operation.name)
+    const repeated = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))]
+    if (repeated.length > 0) {
+      return yield* new GenerateError({
+        message: `The hooks are named by method and path, and these are the name of two operations: ${repeated.join(', ')}`,
+      })
+    }
     const components = makeComponentFiles(openapi, config, adapter)
     yield* Effect.forEach(components.files, (file) =>
       emit(stripComments(file.code), file.path, config),
@@ -154,7 +209,10 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
       (routeFile) => writeRouteFile(routeFile, openapi, adapter, config, layout),
       { concurrency: 'unbounded' },
     )
-    return [...components.files.map((file) => file.path), ...written]
+    const hooks = yield* Effect.forEach(libraries, (library) =>
+      writeHooks(library, operations, config),
+    )
+    return [...components.files.map((file) => file.path), ...written, ...hooks.flat()]
   })
 }
 

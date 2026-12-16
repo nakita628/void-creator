@@ -10,6 +10,15 @@ export const DEFAULT_CONFIG_FILE = 'void-creator.config.ts'
 /** The libraries Void's `withValidator` takes and oas-truth writes: Standard Schema ones. */
 export const SCHEMA_LIBRARIES = ['zod', 'valibot', 'arktype'] as const
 
+/** The libraries hooks are written for: one per client Void ships, and SWR for React. */
+export const HOOK_LIBRARIES = [
+  'swr',
+  'tanstack-query',
+  'vue-query',
+  'svelte-query',
+  'solid-query',
+] as const
+
 export const COMPONENTS_KINDS = [
   'schemas',
   'parameters',
@@ -175,6 +184,16 @@ const DbSchema = Schema.Struct({
   docs: Schema.optionalKey(DbDocsSchema),
 })
 
+/**
+ * The hooks of one library, written into one module over the `fetch` of the client Void ships
+ * for its framework. The types are the routes' own, which `void prepare` writes into
+ * `.void/routes.d.ts`.
+ */
+const HooksSchema = Schema.Struct({
+  /** The file the hooks are written to. */
+  output: Schema.String.check(Schema.isPattern(/\.ts$/u, { message: 'must be a .ts file' })),
+})
+
 const ConfigSchema = Schema.Struct({
   /**
    * `.yaml`, `.yml`, `.json`, `.tsp`, or the http(s) URL of an OpenAPI document, which the
@@ -223,6 +242,16 @@ const ConfigSchema = Schema.Struct({
       mediaTypes: Schema.optionalKey(TargetSchema),
     }),
   ),
+  /** `useSWR` and `useSWRMutation` hooks, over `void/client/react`. */
+  swr: Schema.optionalKey(HooksSchema),
+  /** `@tanstack/react-query` hooks, over `void/client/react`. */
+  'tanstack-query': Schema.optionalKey(HooksSchema),
+  /** `@tanstack/vue-query` hooks, over `void/client/vue`. */
+  'vue-query': Schema.optionalKey(HooksSchema),
+  /** `@tanstack/svelte-query` hooks, over `void/client/svelte`. */
+  'svelte-query': Schema.optionalKey(HooksSchema),
+  /** `@tanstack/solid-query` hooks, over `void/client/solid`. */
+  'solid-query': Schema.optionalKey(HooksSchema),
   /** oxfmt options for the generated code. */
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(
@@ -269,6 +298,12 @@ export function parseConfig(config: unknown) {
     if (decoded.input === undefined && decoded.db === undefined) {
       return yield* new ConfigError({
         message: 'Invalid config: name an `input` document, a `db` block, or both',
+      })
+    }
+    const hooks = HOOK_LIBRARIES.find((library) => decoded[library] !== undefined)
+    if (decoded.input === undefined && hooks !== undefined) {
+      return yield* new ConfigError({
+        message: `Invalid config: ${hooks}: the hooks are written from an \`input\` document`,
       })
     }
     return decoded

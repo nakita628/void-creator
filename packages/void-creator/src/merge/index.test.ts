@@ -7,12 +7,14 @@ const stub = "async (c) => {\n  return c.json({ message: 'Not Implemented' }, 50
 
 const get: GeneratedRoute = {
   method: 'GET',
+  hasInput: false,
   head: 'defineHandler',
   stub,
 }
 
 const post: GeneratedRoute = {
   method: 'POST',
+  hasInput: true,
   head: 'defineHandler.withValidator({ body: NewPetSchema })',
   stub,
 }

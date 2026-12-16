@@ -61,6 +61,14 @@ describe('parseConfig', () => {
       'Invalid config: components.schemas.output: must be a directory, not a .ts file',
     ],
     [{}, 'Invalid config: name an `input` document, a `db` block, or both'],
+    [
+      { input: 'a.yaml', swr: { output: 'src/hooks' } },
+      'Invalid config: swr.output: must be a .ts file',
+    ],
+    [
+      { db: { input: 'schema.prisma' }, 'vue-query': { output: 'src/hooks.ts' } },
+      'Invalid config: vue-query: the hooks are written from an `input` document',
+    ],
     [{ db: { input: 'schema.sql' } }, 'Invalid config: db.input: must be a .prisma file'],
     [
       { db: { input: 'schema.prisma', output: 'db' } },
