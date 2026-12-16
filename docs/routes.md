@@ -67,5 +67,10 @@ the ones under `src/`.
 Void reads one parameter per path segment. A path that puts two in one segment has no route
 file, and void-creator stops and names it instead of writing a file Void would not route.
 
+A path with other paths below it is the `index.ts` of its directory: `/pets` is
+`routes/pets/index.ts` once the document has `/pets/{petId}`. A literal `/pets/index` would be
+that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
+names both paths and the file they share.
+
 [examples/petstore](https://github.com/nakita628/void-creator/tree/main/examples/petstore) is a
 project generated this way.

@@ -45,6 +45,44 @@ describe('collectRouteFiles', () => {
     expect(unsupported).toStrictEqual(['/range/{from}-{to}'])
   })
 
+  it('reports the paths that are one route file', () => {
+    const pets = collectRouteFiles(
+      document({
+        '/pets': { get: { responses } },
+        '/pets/index': { post: { responses } },
+        '/owners': { get: { responses } },
+      }),
+      undefined,
+    )
+    expect(pets.unsupported).toStrictEqual([])
+    expect(pets.collisions).toStrictEqual([{ file: 'pets/index', paths: ['/pets', '/pets/index'] }])
+
+    const root = collectRouteFiles(
+      document({ '/': { get: { responses } }, '/index': { post: { responses } } }),
+      '/api',
+    )
+    expect(root.collisions).toStrictEqual([{ file: 'api/index', paths: ['/', '/index'] }])
+
+    const spelled = collectRouteFiles(
+      document({ '/pets': { get: { responses } }, '/pets/': { post: { responses } } }),
+      undefined,
+    )
+    expect(spelled.collisions).toStrictEqual([{ file: 'pets', paths: ['/pets', '/pets/'] }])
+  })
+
+  it('reports no collision for a path and the paths below it', () => {
+    const { collisions } = collectRouteFiles(
+      document({
+        '/': { get: { responses } },
+        '/pets': { get: { responses } },
+        '/pets/{petId}': { get: { responses } },
+        '/pets/index/{petId}': { get: { responses } },
+      }),
+      undefined,
+    )
+    expect(collisions).toStrictEqual([])
+  })
+
   it('merges the parameters of the path and the operation, the operation winning', () => {
     const { files } = collectRouteFiles(
       {

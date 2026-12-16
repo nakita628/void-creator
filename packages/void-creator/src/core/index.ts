@@ -114,17 +114,29 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
   return Effect.gen(function* () {
     const openapi = yield* parseOpenAPI(input)
     const adapter = makeAdapter(config.schema ?? 'zod')
-    const { files, unsupported } = collectRouteFiles(openapi, config.basePath)
+    const { files, unsupported, collisions } = collectRouteFiles(openapi, config.basePath)
     if (unsupported.length > 0) {
       return yield* new GenerateError({
         message: `Void reads one parameter per path segment, so there is no route file for: ${unsupported.join(', ')}`,
+      })
+    }
+    const routesDir = config.output ?? DEFAULT_OUTPUT
+    // Two paths written to one file would leave the handlers of one of them, whichever was
+    // written last: nothing is written until the document names a file per path.
+    if (collisions.length > 0) {
+      const lines = collisions.map(
+        ({ file, paths }) =>
+          `${paths.join(' and ')} are both ${path.join(routesDir, `${file}.ts`)}`,
+      )
+      return yield* new GenerateError({
+        message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
       })
     }
     const components = makeComponentFiles(openapi, config, adapter)
     yield* Effect.forEach(components.files, (file) =>
       emit(stripComments(file.code), file.path, config),
     )
-    const layout = { routesDir: config.output ?? DEFAULT_OUTPUT, schemas: components.schemas }
+    const layout = { routesDir, schemas: components.schemas }
     const written = yield* Effect.forEach(
       files,
       (routeFile) => writeRouteFile(routeFile, openapi, adapter, config, layout),
