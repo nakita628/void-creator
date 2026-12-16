@@ -49,6 +49,30 @@ The kinds are `schemas`, `parameters`, `headers`, `securitySchemes`, `requestBod
 | `split`       | `boolean` | `true` writes a file per component into the directory, and an `index.ts` exporting them |
 | `exportTypes` | `boolean` | Also export the type of each component                                                  |
 
+## Hooks
+
+Each block writes the hooks of one library into one module; see [Hooks](hooks.md). They are
+written from the `input` document, so a config with a hooks block names one.
+
+| Option           | Library                  | Client it calls      |
+| ---------------- | ------------------------ | -------------------- |
+| `swr`            | `swr`                    | `void/client/react`  |
+| `tanstack-query` | `@tanstack/react-query`  | `void/client/react`  |
+| `vue-query`      | `@tanstack/vue-query`    | `void/client/vue`    |
+| `svelte-query`   | `@tanstack/svelte-query` | `void/client/svelte` |
+| `solid-query`    | `@tanstack/solid-query`  | `void/client/solid`  |
+
+Each takes:
+
+| Option   | Type                   | Meaning                           |
+| -------- | ---------------------- | --------------------------------- |
+| `output` | `string`, a `.ts` file | The file the hooks are written to |
+
+```ts
+swr: { output: 'src/hooks/swr.ts' },
+'tanstack-query': { output: 'src/hooks/tanstack-query.ts' },
+```
+
 ## `db`
 
 | Option     | Type                       | Default          | Meaning                                                                 |

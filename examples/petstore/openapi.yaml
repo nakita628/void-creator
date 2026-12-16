@@ -7,6 +7,7 @@ paths:
     get:
       summary: List pets
       operationId: listPets
+      x-pagination: true
       parameters:
         - name: limit
           in: query

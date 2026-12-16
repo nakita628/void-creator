@@ -4,6 +4,7 @@ packages:
 allowBuilds:
   '@prisma/engines': false
   esbuild: false
+  vue-demi: false
   workerd: false
 minimumReleaseAgeExclude:
   - oas-truth@0.16.0

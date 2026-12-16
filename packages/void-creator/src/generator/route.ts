@@ -8,6 +8,8 @@ export type GeneratedRoute = {
   readonly method: Method
   /** `defineHandler`, or `defineHandler.withValidator({...})`: what is called with the handler. */
   readonly head: string
+  /** The handler validates `params`, `query` or `body`, which a call of the route then passes. */
+  readonly hasInput: boolean
   /** The handler a new route starts with. */
   readonly stub: string
 }
@@ -69,6 +71,7 @@ export function makeRoute(
     return {
       method: operation.method,
       head: 'defineHandler',
+      hasInput: false,
       stub: `async (c) => {\n  ${NOT_IMPLEMENTED}\n}`,
     }
   }
@@ -77,6 +80,7 @@ export function makeRoute(
   return {
     method: operation.method,
     head: `defineHandler.withValidator({ ${validators} })`,
+    hasInput: true,
     stub: `async (c, { ${input} }) => {\n  ${NOT_IMPLEMENTED}\n}`,
   }
 }

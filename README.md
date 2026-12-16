@@ -51,6 +51,32 @@ export default defineConfig({
 })
 ```
 
+## Hooks
+
+A block per library writes the hooks that call the routes, over the typed `fetch` of the client
+Void ships for its framework. The types are the routes' own (`RouteMap`), so a hook follows its
+handler.
+
+```ts
+export default defineConfig({
+  input: 'openapi.yaml',
+  basePath: '/api',
+  swr: { output: 'src/hooks/swr.ts' }, // void/client/react
+  'tanstack-query': { output: 'src/hooks/tanstack-query.ts' }, // void/client/react
+  'vue-query': { output: 'src/hooks/vue-query.ts' }, // void/client/vue
+  'svelte-query': { output: 'src/hooks/svelte-query.ts' }, // void/client/svelte
+  'solid-query': { output: 'src/hooks/solid-query.ts' }, // void/client/solid
+})
+```
+
+```tsx
+const pet = useGetPetsPetId({ params: { petId: 1 } })
+const create = usePostPets()
+create.mutate({ body: { name: 'Hachi' } })
+```
+
+See [Hooks](https://github.com/nakita628/void-creator/blob/main/docs/hooks.md).
+
 ## Database
 
 A `db` block writes Void's `db/schema.ts` from a Prisma schema, with
@@ -88,6 +114,7 @@ export default defineConfig({
 | [Command line](https://github.com/nakita628/void-creator/blob/main/docs/cli.md)                | `void-creator` with a document, with flags, with a config file |
 | [Config reference](https://github.com/nakita628/void-creator/blob/main/docs/config.md)         | Every option of `void-creator.config.ts`                       |
 | [Routes](https://github.com/nakita628/void-creator/blob/main/docs/routes.md)                   | OpenAPI / TypeSpec to `defineHandler` route files              |
+| [Hooks](https://github.com/nakita628/void-creator/blob/main/docs/hooks.md)                     | SWR and TanStack Query hooks over Void's typed `fetch`         |
 | [Database](https://github.com/nakita628/void-creator/blob/main/docs/database.md)               | Prisma schema to Void's `db/schema.ts`                         |
 | [Auth](https://github.com/nakita628/void-creator/blob/main/docs/auth.md)                       | Better Auth tables, Prisma models and plugins                  |
 | [ER diagram and docs](https://github.com/nakita628/void-creator/blob/main/docs/er-and-docs.md) | Mermaid, DBML, SVG, PNG and the schema's docs                  |

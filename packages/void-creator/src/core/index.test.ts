@@ -249,4 +249,193 @@ export const POST = defineHandler.withValidator({ body: NewPetSchema })(async (c
     )
     expect(fs.existsSync('routes/api')).toBe(false)
   })
+
+  it('writes the hooks of a library over the routes Void types', async () => {
+    const written = await run({
+      input: 'openapi.json',
+      basePath: '/api',
+      swr: { output: 'src/swr.ts' },
+    })
+    expect(written).toStrictEqual([
+      'src/components/index.ts',
+      'routes/api/pets.ts',
+      'routes/api/health.ts',
+      'src/swr.ts',
+    ])
+    expect(fs.readFileSync('src/swr.ts', 'utf8')).toBe(
+      `import useSWR from 'swr'
+import type { Key, SWRConfiguration, BareFetcher } from 'swr'
+import useSWRImmutable from 'swr/immutable'
+import useSWRMutation from 'swr/mutation'
+import type { SWRMutationConfiguration } from 'swr/mutation'
+import { fetch } from 'void/client/react'
+import type { RouteMap } from 'void/routes'
+
+/** The options of Void's \`fetch\` that are the request's, not the route's. */
+export type RequestOptions = Pick<
+  NonNullable<Parameters<typeof fetch>[1]>,
+  'headers' | 'baseURL' | 'retry' | 'timeout'
+>
+
+export function getPostPetsMutationKey() {
+  return ['/api/pets', 'POST'] as const
+}
+
+export function usePostPets<TError = unknown>(options?: {
+  mutation?: SWRMutationConfiguration<
+    RouteMap['/api/pets']['POST']['output'] | undefined,
+    TError,
+    Key,
+    RouteMap['/api/pets']['POST']['input']
+  > & { swrKey?: Key }
+  options?: RequestOptions
+}) {
+  const { mutation, options: requestOptions } = options ?? {}
+  const { swrKey: customKey, ...config } = mutation ?? {}
+  const swrKey = customKey ?? getPostPetsMutationKey()
+  return {
+    swrKey,
+    ...useSWRMutation(
+      swrKey,
+      async (_: Key, { arg }: { arg: RouteMap['/api/pets']['POST']['input'] }) =>
+        fetch('/api/pets', { ...requestOptions, ...arg, method: 'POST' }),
+      config,
+    ),
+  }
+}
+
+export function getGetHealthKey() {
+  return ['/api/health'] as const
+}
+
+export function useGetHealth<TError = unknown>(options?: {
+  swr?: SWRConfiguration<
+    RouteMap['/api/health']['GET']['output'],
+    TError,
+    BareFetcher<RouteMap['/api/health']['GET']['output']>
+  > & { swrKey?: Key; enabled?: boolean }
+  options?: RequestOptions
+}) {
+  const { swr, options: requestOptions } = options ?? {}
+  const { swrKey: customKey, enabled, ...config } = swr ?? {}
+  const swrKey = enabled === false ? null : (customKey ?? getGetHealthKey())
+  return {
+    swrKey,
+    ...useSWR<RouteMap['/api/health']['GET']['output'], TError>(
+      swrKey,
+      async () => fetch('/api/health', { ...requestOptions }),
+      config,
+    ),
+  }
+}
+
+export function useImmutableGetHealth<TError = unknown>(options?: {
+  swr?: SWRConfiguration<
+    RouteMap['/api/health']['GET']['output'],
+    TError,
+    BareFetcher<RouteMap['/api/health']['GET']['output']>
+  > & { swrKey?: Key; enabled?: boolean }
+  options?: RequestOptions
+}) {
+  const { swr, options: requestOptions } = options ?? {}
+  const { swrKey: customKey, enabled, ...config } = swr ?? {}
+  const swrKey = enabled === false ? null : (customKey ?? getGetHealthKey())
+  return {
+    swrKey,
+    ...useSWRImmutable<RouteMap['/api/health']['GET']['output'], TError>(
+      swrKey,
+      async () => fetch('/api/health', { ...requestOptions }),
+      config,
+    ),
+  }
+}
+`,
+    )
+  })
+
+  it('calls the client Void ships for the framework of each library', async () => {
+    const outputs = {
+      swr: 'src/hooks/swr.ts',
+      'tanstack-query': 'src/hooks/tanstack-query.ts',
+      'vue-query': 'src/hooks/vue-query.ts',
+      'svelte-query': 'src/hooks/svelte-query.ts',
+      'solid-query': 'src/hooks/solid-query.ts',
+    }
+    const written = await run({
+      input: 'openapi.json',
+      swr: { output: outputs.swr },
+      'tanstack-query': { output: outputs['tanstack-query'] },
+      'vue-query': { output: outputs['vue-query'] },
+      'svelte-query': { output: outputs['svelte-query'] },
+      'solid-query': { output: outputs['solid-query'] },
+    })
+    expect(written.slice(3)).toStrictEqual(Object.values(outputs))
+    expect(
+      Object.values(outputs).map((file) =>
+        [...fs.readFileSync(file, 'utf8').matchAll(/from '([^']*)'/gu)].map(
+          ([, specifier]) => specifier,
+        ),
+      ),
+    ).toStrictEqual([
+      [
+        'swr',
+        'swr',
+        'swr/immutable',
+        'swr/mutation',
+        'swr/mutation',
+        'void/client/react',
+        'void/routes',
+      ],
+      ['@tanstack/react-query', '@tanstack/react-query', 'void/client/react', 'void/routes'],
+      ['@tanstack/vue-query', '@tanstack/vue-query', 'void/client/vue', 'void/routes'],
+      ['@tanstack/svelte-query', '@tanstack/svelte-query', 'void/client/svelte', 'void/routes'],
+      ['@tanstack/solid-query', '@tanstack/solid-query', 'void/client/solid', 'void/routes'],
+    ])
+  })
+
+  it('writes the infinite hooks of a paginated operation that takes an input', async () => {
+    const parameters = [{ name: 'cursor', in: 'query', schema: { type: 'string' } }]
+    const paths = {
+      '/pets': { get: { 'x-pagination': true, parameters, responses: {} } },
+      '/tags': { get: { 'x-pagination': true, responses: {} } },
+      '/owners': { get: { parameters, responses: {} } },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await run({ input: 'openapi.json', 'tanstack-query': { output: 'src/query.ts' } })
+    expect(
+      [...fs.readFileSync('src/query.ts', 'utf8').matchAll(/^export function (\w+)/gmu)].map(
+        ([, name]) => name,
+      ),
+    ).toStrictEqual([
+      'getGetPetsQueryKey',
+      'getGetPetsQueryOptions',
+      'useGetPets',
+      'useSuspenseGetPets',
+      'getGetPetsInfiniteQueryKey',
+      'getGetPetsInfiniteQueryOptions',
+      'useInfiniteGetPets',
+      'useSuspenseInfiniteGetPets',
+      'getGetTagsQueryKey',
+      'getGetTagsQueryOptions',
+      'useGetTags',
+      'useSuspenseGetTags',
+      'getGetOwnersQueryKey',
+      'getGetOwnersQueryOptions',
+      'useGetOwners',
+      'useSuspenseGetOwners',
+    ])
+  })
+
+  it('fails on two operations that are one hook name, before anything is written', async () => {
+    const paths = {
+      '/pets/{id}': { get: { responses: {} } },
+      '/pets/id': { get: { responses: {} } },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await expect(run({ input: 'openapi.json', swr: { output: 'src/swr.ts' } })).rejects.toThrow(
+      'The hooks are named by method and path, and these are the name of two operations: GetPetsId',
+    )
+    expect(fs.existsSync('src')).toBe(false)
+    expect(fs.existsSync('routes')).toBe(false)
+  })
 })
