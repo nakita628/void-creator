@@ -223,4 +223,30 @@ export const POST = defineHandler.withValidator({ body: NewPetSchema })(async (c
       'Void reads one parameter per path segment, so there is no route file for: /range/{from}-{to}',
     )
   })
+
+  it('fails on two paths that are one route file, before anything is written', async () => {
+    await run({ input: 'openapi.json' })
+    const edited = fs
+      .readFileSync('routes/pets.ts', 'utf8')
+      .replace("c.json({ message: 'Not Implemented' }, 501)", 'c.json(body, 201)')
+    fs.writeFileSync('routes/pets.ts', edited)
+
+    const child = { '/pets/index': { get: { responses: {} } } }
+    fs.writeFileSync(
+      'openapi.json',
+      JSON.stringify({ ...SPEC, paths: { ...SPEC.paths, ...child } }),
+    )
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      'Void serves one path per route file, so nothing was written: /pets and /pets/index are both routes/pets/index.ts',
+    )
+    expect(fs.readFileSync('routes/pets.ts', 'utf8')).toBe(edited)
+    expect(fs.existsSync('routes/pets/index.ts')).toBe(false)
+
+    const root = { '/': { get: { responses: {} } }, '/index': { post: { responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths: root }))
+    await expect(run({ input: 'openapi.json', basePath: '/api' })).rejects.toThrow(
+      '/ and /index are both routes/api/index.ts',
+    )
+    expect(fs.existsSync('routes/api')).toBe(false)
+  })
 })

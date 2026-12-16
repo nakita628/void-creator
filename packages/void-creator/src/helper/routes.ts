@@ -33,6 +33,12 @@ export type RouteFile = {
   readonly operations: readonly RouteOperation[]
 }
 
+/** Paths of the document that are one route file: `/pets` and `/pets/index` are `pets/index`. */
+export type RouteCollision = {
+  readonly file: string
+  readonly paths: readonly string[]
+}
+
 function isInline<T extends object>(value: T | Reference): value is T {
   return !('$ref' in value && typeof value.$ref === 'string')
 }
@@ -100,7 +106,9 @@ function makeOperations(path: string, pathItem: PathItem, openapi: OpenAPI) {
  * (`/pets/{petId}` is `pets/[petId].ts`) unless another path continues it, which makes it the
  * `index.ts` of its directory (`/pets` is `pets/index.ts`); the root is `index.ts`.
  *
- * `unsupported` lists the paths Void has no file for.
+ * `unsupported` lists the paths Void has no file for, and `collisions` the paths that are the
+ * same file as another: a path and the literal `/index` below it, or two spellings of one path
+ * (`/pets`, `/pets/`).
  */
 export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined) {
   const paths = openapi.paths ?? {}
@@ -120,15 +128,31 @@ export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined
   const supported = entries.flatMap((entry) => {
     const segments = entry.segments.filter((segment) => segment !== undefined)
     return segments.length === entry.segments.length
-      ? [{ operations: entry.operations, route: [...base, ...segments].join('/') }]
+      ? [
+          {
+            path: entry.path,
+            operations: entry.operations,
+            route: [...base, ...segments].join('/'),
+          },
+        ]
       : []
   })
-  const files = supported.map(({ operations, route }): RouteFile => {
-    if (route === '') return { file: 'index', alternate: undefined, operations }
+  const named = supported.map(({ path, operations, route }) => {
     const isDirectory = supported.some((other) => other.route.startsWith(`${route}/`))
-    return isDirectory
-      ? { file: `${route}/index`, alternate: route, operations }
-      : { file: route, alternate: `${route}/index`, operations }
+    const routeFile: RouteFile =
+      route === ''
+        ? { file: 'index', alternate: undefined, operations }
+        : isDirectory
+          ? { file: `${route}/index`, alternate: route, operations }
+          : { file: route, alternate: `${route}/index`, operations }
+    return { path, routeFile }
   })
-  return { files, unsupported }
+  const files = named.map(({ routeFile }) => routeFile)
+  const collisions = [...new Set(files.map((routeFile) => routeFile.file))].flatMap(
+    (file): readonly RouteCollision[] => {
+      const shared = named.filter(({ routeFile }) => routeFile.file === file)
+      return shared.length > 1 ? [{ file, paths: shared.map(({ path }) => path) }] : []
+    },
+  )
+  return { files, unsupported, collisions }
 }
