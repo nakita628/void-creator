@@ -56,12 +56,13 @@ export function useGetPets<TData = RouteMap['/api/pets']['GET']['output'], TErro
   queryClient?: QueryClient,
 ) {
   const { query, options: requestOptions } = options ?? {}
+  const defaults = getGetPetsQueryOptions(args, requestOptions)
   return useQuery<
     RouteMap['/api/pets']['GET']['output'],
     TError,
     TData,
     ReturnType<typeof getGetPetsQueryKey>
-  >({ ...query, ...getGetPetsQueryOptions(args, requestOptions) }, queryClient)
+  >(() => ({ ...query, ...defaults }), queryClient)
 }
 
 export function getGetPetsInfiniteQueryKey(
@@ -123,10 +124,8 @@ export function useInfiniteGetPets<
   queryClient?: QueryClient,
 ) {
   const { query, options: requestOptions } = options
-  return useInfiniteQuery(
-    { ...query, ...getGetPetsInfiniteQueryOptions<TPageParam>(args, pagination, requestOptions) },
-    queryClient,
-  )
+  const defaults = getGetPetsInfiniteQueryOptions<TPageParam>(args, pagination, requestOptions)
+  return useInfiniteQuery(() => ({ ...query, ...defaults }), queryClient)
 }
 
 export function getPostPetsMutationKey() {
@@ -170,7 +169,11 @@ export function usePostPets<TError = DefaultError, TOnMutateResult = unknown>(
   const { mutation, options: requestOptions } = options ?? {}
   const defaults = getPostPetsMutationOptions<TError, TOnMutateResult>(requestOptions)
   return useMutation(
-    { ...mutation, ...defaults, mutationKey: mutation?.mutationKey ?? defaults.mutationKey },
+    () => ({
+      ...mutation,
+      ...defaults,
+      mutationKey: mutation?.mutationKey ?? defaults.mutationKey,
+    }),
     queryClient,
   )
 }
@@ -217,12 +220,13 @@ export function useGetPetsPetId<
   queryClient?: QueryClient,
 ) {
   const { query, options: requestOptions } = options ?? {}
+  const defaults = getGetPetsPetIdQueryOptions(args, requestOptions)
   return useQuery<
     RouteMap['/api/pets/[petId]']['GET']['output'],
     TError,
     TData,
     ReturnType<typeof getGetPetsPetIdQueryKey>
-  >({ ...query, ...getGetPetsPetIdQueryOptions(args, requestOptions) }, queryClient)
+  >(() => ({ ...query, ...defaults }), queryClient)
 }
 
 export function getPutPetsPetIdMutationKey() {
@@ -266,7 +270,11 @@ export function usePutPetsPetId<TError = DefaultError, TOnMutateResult = unknown
   const { mutation, options: requestOptions } = options ?? {}
   const defaults = getPutPetsPetIdMutationOptions<TError, TOnMutateResult>(requestOptions)
   return useMutation(
-    { ...mutation, ...defaults, mutationKey: mutation?.mutationKey ?? defaults.mutationKey },
+    () => ({
+      ...mutation,
+      ...defaults,
+      mutationKey: mutation?.mutationKey ?? defaults.mutationKey,
+    }),
     queryClient,
   )
 }
@@ -312,7 +320,11 @@ export function useDeletePetsPetId<TError = DefaultError, TOnMutateResult = unkn
   const { mutation, options: requestOptions } = options ?? {}
   const defaults = getDeletePetsPetIdMutationOptions<TError, TOnMutateResult>(requestOptions)
   return useMutation(
-    { ...mutation, ...defaults, mutationKey: mutation?.mutationKey ?? defaults.mutationKey },
+    () => ({
+      ...mutation,
+      ...defaults,
+      mutationKey: mutation?.mutationKey ?? defaults.mutationKey,
+    }),
     queryClient,
   )
 }
@@ -353,10 +365,11 @@ export function useGetHealth<
   queryClient?: QueryClient,
 ) {
   const { query, options: requestOptions } = options ?? {}
+  const defaults = getGetHealthQueryOptions(requestOptions)
   return useQuery<
     RouteMap['/api/health']['GET']['output'],
     TError,
     TData,
     ReturnType<typeof getGetHealthQueryKey>
-  >({ ...query, ...getGetHealthQueryOptions(requestOptions) }, queryClient)
+  >(() => ({ ...query, ...defaults }), queryClient)
 }

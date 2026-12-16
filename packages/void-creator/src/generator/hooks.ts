@@ -441,7 +441,10 @@ function makeTanstackQuery(flavor: Flavor, shape: Shape) {
         slot: 'query',
         slotType: omit(`${flavor.queryType}<${output}, TError, TData, ${output}, ${key}>`),
         call: `${flavor.query}<${output}, TError, TData, ${key}>`,
-        result: `{ ...query, ...get${name}QueryOptions(${args.value}requestOptions) }`,
+        statements: [`const defaults = get${name}QueryOptions(${args.value}requestOptions)`],
+        // A getter, which Vue Query reads in a computed: an option of a reactive object is
+        // followed, where a spread here would copy it once.
+        result: '() => ({ ...query, ...defaults })',
       }),
     ]
   }
@@ -510,7 +513,10 @@ function makeTanstackInfinite(flavor: Flavor, shape: Shape, input: string) {
         slotType: `Omit<${flavor.unwrap(`${flavor.infiniteType}<${output}, TError, TData, ${key}, TPageParam>`, 'query')}, 'queryKey' | 'queryFn'>`,
         required: true,
         call: flavor.infinite,
-        result: `{ ...query, ...get${name}InfiniteQueryOptions<TPageParam>(args, pagination, requestOptions) }`,
+        statements: [
+          `const defaults = get${name}InfiniteQueryOptions<TPageParam>(args, pagination, requestOptions)`,
+        ],
+        result: '() => ({ ...query, ...defaults })',
       }),
     ]
   }
@@ -584,8 +590,7 @@ function makeTanstackMutation(flavor: Flavor, shape: Shape) {
       statements: [
         `const defaults = get${name}MutationOptions<TError, TOnMutateResult>(requestOptions)`,
       ],
-      result:
-        '{ ...mutation, ...defaults, mutationKey: mutation?.mutationKey ?? defaults.mutationKey }',
+      result: `${flavor.vue ? '() => (' : ''}{ ...mutation, ...defaults, mutationKey: mutation?.mutationKey ?? defaults.mutationKey }${flavor.vue ? ')' : ''}`,
     }),
   ]
 }
