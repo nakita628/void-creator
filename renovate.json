@@ -1,0 +1,74 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":separateMultipleMajorReleases",
+    "security:openssf-scorecard"
+  ],
+  "timezone": "Asia/Tokyo",
+  "schedule": ["* * * * 6"],
+  "dependencyDashboard": {
+    "autoclose": true
+  },
+  "semanticCommits": "enabled",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": "1 day"
+  },
+  "platformAutomerge": false,
+  "ignorePaths": ["**/node_modules/**"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": true,
+    "schedule": ["* * * * 6"]
+  },
+  "packageRules": [
+    {
+      "matchDatasources": ["npm", "github-actions"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "What void-creator's users install: a range that still holds is left as it is and only the lock file moves, so a pull request that touches packages/void-creator/package.json is one that needs a changeset.",
+      "matchFileNames": ["packages/void-creator/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "rangeStrategy": "update-lockfile"
+    },
+    {
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "automerge": true
+    },
+    {
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchCurrentVersion": "!/^0/",
+      "automerge": true
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest"],
+      "automerge": false
+    },
+    {
+      "description": "effect and its platform packages are pinned to one release and move together; the pin is in the published package.json, so the update needs a changeset.",
+      "matchPackageNames": ["effect", "@effect/**"],
+      "groupName": "effect",
+      "automerge": false
+    },
+    {
+      "description": "better-auth and its CLI (auth) are released together, and void-creator has to read the auth tables the way the better-auth of Void does: move them together, by hand, with Void's range in view.",
+      "matchPackageNames": ["better-auth", "auth", "@better-auth/**"],
+      "groupName": "better-auth",
+      "automerge": false
+    },
+    {
+      "description": "Void and the packages it is released with. The generated routes and db/schema.ts follow Void's conventions (defineHandler, @auth-schema), so a new Void is looked at before the examples move to it.",
+      "matchPackageNames": ["void", "@void/**"],
+      "groupName": "void",
+      "automerge": false
+    },
+    {
+      "description": "hekireki writes db/schema.ts, the ER diagram and the docs of the examples, so its update regenerates files: run the examples' generate script on the pull request before merging.",
+      "matchPackageNames": ["hekireki"],
+      "automerge": false
+    }
+  ]
+}
