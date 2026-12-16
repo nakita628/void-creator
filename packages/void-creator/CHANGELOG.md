@@ -1,5 +1,18 @@
 # void-creator
 
+## 0.2.0
+
+### Minor Changes
+
+- 3ffa5c2: Add a `db` block to the config, which writes Void's `db/schema.ts` from a Prisma schema with hekireki. `db.auth` leaves out the Better Auth tables Void owns and references them through `@auth-schema`; the tables come from `getAuthTables` of `better-auth/db`, for the options and plugins given in `db.auth.options`. The Prisma models of those tables are written into the Prisma schema with `generatePrismaSchema` of Better Auth's CLI, so the project's models relate to `User` without declaring it by hand. `db.er` and `db.docs` write the ER diagram and the docs of the Prisma schema with `erDiagram` and `schemaDocs` of hekireki 0.65.0. `input` is now optional: a config names an `input`, a `db` block, or both.
+- fcf7b15: Write the hooks that call the routes, one module per library: `swr` and `tanstack-query` over `void/client/react`, `vue-query` over `void/client/vue`, `svelte-query` over `void/client/svelte`, and `solid-query` over `void/client/solid`. Each block of the config names the `.ts` file its hooks are written to. A `GET` is a query, with the infinite hooks too when the operation declares `x-pagination: true` and takes an input; every other method is a mutation. The types are the ones Void infers into `RouteMap`, so a hook follows its handler.
+
+### Patch Changes
+
+- 7250759: Rewrite the relative imports of a route file that moves between `routes/health.ts` and `routes/health/index.ts`, which it does when its path gains or loses a path below it. They were kept as written, so `'../src/status.js'` named another file from the new directory, or none. `import`, `export … from`, `import()` of a string and `import('…')` types are rewritten; packages and aliases are left as they are.
+- ef6deed: Stop when two paths of the document are one route file, as `/pets` and `/pets/index` are both `routes/pets/index.ts`, and `/` and `/index` both `routes/index.ts`. They were written to that file one over the other, which could replace a handler. The error names both paths and the file, and nothing is written.
+- 0097270: Leave a route file to its own path when a new path would take it as the file it moved from. With `/search` at `routes/search/index.ts`, adding `/search/index` beside `/search/index/status` read that file as an earlier `routes/search/index/index.ts`, moved its handlers into the new route, and removed it. The new path now gets a stub and `/search` keeps what was written.
+
 ## 0.1.0
 
 ### Minor Changes
