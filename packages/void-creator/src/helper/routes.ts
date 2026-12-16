@@ -28,7 +28,10 @@ export type RouteOperation = {
 export type RouteFile = {
   /** Relative to the routes directory, without extension: `api/pets/[petId]`, `api/pets/index`. */
   readonly file: string
-  /** The other name Void serves the same URL from, which an earlier run may have written. */
+  /**
+   * The other name Void serves the same URL from, which an earlier run may have written.
+   * `undefined` when there is none, or when it is the file of another route.
+   */
   readonly alternate: string | undefined
   readonly operations: readonly RouteOperation[]
 }
@@ -147,7 +150,15 @@ export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined
           : { file: route, alternate: `${route}/index`, operations }
     return { path, routeFile }
   })
-  const files = named.map(({ routeFile }) => routeFile)
+  // The other name of a route can be the file of another: `/search/index` with a path below it is
+  // `search/index/index.ts`, and its other name, `search/index.ts`, is where `/search` is. What
+  // is there was not written for this route, so it has no other name to move from.
+  const taken = new Set(named.map(({ routeFile }) => routeFile.file))
+  const files = named.map(({ routeFile }): RouteFile =>
+    routeFile.alternate !== undefined && taken.has(routeFile.alternate)
+      ? { ...routeFile, alternate: undefined }
+      : routeFile,
+  )
   const collisions = [...new Set(files.map((routeFile) => routeFile.file))].flatMap(
     (file): readonly RouteCollision[] => {
       const shared = named.filter(({ routeFile }) => routeFile.file === file)

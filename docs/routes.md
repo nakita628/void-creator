@@ -59,6 +59,10 @@ files from the new directory (`'../src/status.js'` becomes `'../../src/status.js
 `import`, `export … from`, `import()` of a string and `import('…')` types; a path built any other
 way (`new URL('./x', import.meta.url)`, `vi.mock('./x')`) is yours to update.
 
+A file moves only from a name no other path has. `/search/index` with a path below it is
+`routes/search/index/index.ts`, and `routes/search/index.ts` is the file of `/search`: it stays
+where it is, and `/search/index` starts from a stub.
+
 ## Components
 
 The components of the document (`components.schemas` and the other kinds) are written as
