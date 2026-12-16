@@ -52,6 +52,13 @@ and leave the validators as they are:
 Run void-creator again after the document changes. The validators are rewritten from the
 document, and the handlers you wrote are kept.
 
+A path that gains a path below it becomes the `index.ts` of its directory: `routes/health.ts`
+moves to `routes/health/index.ts` when the document adds `/health/live`, and back when it is
+removed. What you wrote moves with it, and its relative imports are rewritten to name the same
+files from the new directory (`'../src/status.js'` becomes `'../../src/status.js'`). That covers
+`import`, `export … from`, `import()` of a string and `import('…')` types; a path built any other
+way (`new URL('./x', import.meta.url)`, `vi.mock('./x')`) is yours to update.
+
 ## Components
 
 The components of the document (`components.schemas` and the other kinds) are written as
