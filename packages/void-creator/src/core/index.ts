@@ -190,7 +190,7 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
     }
     const ambiguous = files.flatMap((routeFile) =>
       routeFile.operations.flatMap((operation) => {
-        const mediaTypes = findBodyConflict(operation, openapi.components)
+        const mediaTypes = findBodyConflict(operation, openapi)
         return mediaTypes.length === 0
           ? []
           : [`${operation.method} ${operation.path} (${mediaTypes.join(', ')})`]

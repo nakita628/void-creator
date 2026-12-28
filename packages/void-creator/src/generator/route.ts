@@ -1,10 +1,8 @@
-import { isDeepStrictEqual } from 'node:util'
-
-import type { ComponentAdapter, Components, ParamIn, Schema } from 'oas-truth'
-import { isRecord } from 'oas-truth'
+import type { ComponentAdapter, Components, OpenAPI, ParamIn, Schema } from 'oas-truth'
 
 import type { Method, RouteOperation } from '../helper/routes.js'
 import { resolveRef } from '../helper/routes.js'
+import { isSameSchema } from '../helper/schemas.js'
 
 /** A handler of a route file: everything but the function, which is the user's to write. */
 export type GeneratedRoute = {
@@ -44,10 +42,7 @@ function makeParametersSchema(operation: RouteOperation, place: ParamIn): Schema
   }
 }
 
-/**
- * The JSON media types of the request body, with their schemas. Void's `body` slot reads JSON;
- * other bodies are the handler's.
- */
+/** The JSON media types of the request body, with their schemas. */
 function makeJsonBodies(operation: RouteOperation, components: Components | undefined) {
   const body = resolveRef(operation.operation.requestBody, components?.requestBodies)
   return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) =>
@@ -57,62 +52,14 @@ function makeJsonBodies(operation: RouteOperation, components: Components | unde
   )
 }
 
-/** The keywords that describe a schema: a validator checks the same without them. */
-const ANNOTATIONS: ReadonlySet<string> = new Set([
-  '$comment',
-  'title',
-  'description',
-  'deprecated',
-  'example',
-  'examples',
-  'externalDocs',
-])
-
-/** The keywords whose keys are names of the document's, not keywords. */
-const NAMED: ReadonlySet<string> = new Set([
-  'properties',
-  'patternProperties',
-  'dependentSchemas',
-  'dependentRequired',
-  '$defs',
-  'mapping',
-])
-
-/** The keywords whose value is data, not a schema. */
-const VALUES: ReadonlySet<string> = new Set(['const', 'enum', 'default'])
-
-/** A schema without what describes it, at any depth. */
-function withoutAnnotations(value: unknown, isNamed = false): unknown {
-  if (Array.isArray(value)) return value.map((item) => withoutAnnotations(item))
-  if (!isRecord(value)) return value
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => isNamed || !ANNOTATIONS.has(key))
-      .map(([key, child]) => [
-        key,
-        !isNamed && VALUES.has(key) ? child : withoutAnnotations(child, !isNamed && NAMED.has(key)),
-      ]),
-  )
-}
-
 /**
  * The JSON media types of a request body that do not all have one schema; empty when they do.
  * The `body` slot is one schema for every Content-Type, so it would check the requests of one
- * media type against the schema of another. A `$ref` is one schema with the component it names.
+ * media type against the schema of another.
  */
-export function findBodyConflict(
-  operation: RouteOperation,
-  components: Components | undefined,
-): readonly string[] {
-  const bodies = makeJsonBodies(operation, components)
-  const schemas = bodies.map(({ schema }) => {
-    const own = withoutAnnotations(schema)
-    // A keyword beside a `$ref` checks the value too, so only a `$ref` alone is its component.
-    return isRecord(own) && Object.keys(own).length === 1
-      ? withoutAnnotations(resolveRef(schema, components?.schemas) ?? schema)
-      : own
-  })
-  return schemas.every((schema) => isDeepStrictEqual(schema, schemas[0]))
+export function findBodyConflict(operation: RouteOperation, openapi: OpenAPI): readonly string[] {
+  const bodies = makeJsonBodies(operation, openapi.components)
+  return bodies.every(({ schema }) => isSameSchema(schema, bodies[0]?.schema, openapi))
     ? []
     : bodies.map(({ mediaType }) => mediaType)
 }
