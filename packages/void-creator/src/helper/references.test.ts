@@ -7,6 +7,7 @@ const schemas: { readonly [k: string]: Schema } = {
   Count: { type: 'integer', minimum: 1 },
   Alias: { $ref: '#/components/schemas/Count' },
   Size: { type: 'integer', enum: [1, 2] },
+  Either: { oneOf: [{ type: 'integer' }, { type: 'string' }] },
   Name: { type: 'string', minLength: 1 },
   Range: { type: 'object', properties: { from: { $ref: '#/components/schemas/Count' } } },
   Node: {
@@ -43,6 +44,26 @@ describe('inlineReferences', () => {
       { type: 'integer', minimum: 1, maximum: 5 },
     ],
     [
+      'a oneOf',
+      { $ref: '#/components/schemas/Either', description: 'An id' },
+      { oneOf: [{ type: 'integer' }, { type: 'string' }], description: 'An id' },
+    ],
+    [
+      'an enum, by the values a bound beside it takes',
+      { $ref: '#/components/schemas/Size', maximum: 1 },
+      { type: 'integer', enum: [1], maximum: 1 },
+    ],
+    [
+      'an enum, by the values another has',
+      { $ref: '#/components/schemas/Size', enum: [2, 3] },
+      { type: 'integer', enum: [2] },
+    ],
+    [
+      'an integer in an allOf with a number',
+      { allOf: [{ type: 'number', maximum: 5 }, count] },
+      { type: 'integer', minimum: 1, maximum: 5 },
+    ],
+    [
       'the items of an array',
       { type: 'array', items: count },
       { type: 'array', items: { type: 'integer', minimum: 1 } },
@@ -68,7 +89,16 @@ describe('inlineReferences', () => {
     ['a component that is kept', { $ref: '#/components/schemas/Name' }],
     ['a component that is not there', { $ref: '#/components/schemas/Missing' }],
     ['a component that is itself', { $ref: '#/components/schemas/Loop' }],
-    ['two enums, which are not one', { $ref: '#/components/schemas/Size', enum: [2, 3] }],
+    ['two enums with no value in common', { $ref: '#/components/schemas/Size', enum: [3] }],
+    ['a oneOf with a keyword beside it', { $ref: '#/components/schemas/Either', maxLength: 5 }],
+    [
+      'a oneOf with another schema',
+      { allOf: [{ $ref: '#/components/schemas/Either' }, { type: 'string', pattern: '^a' }] },
+    ],
+    [
+      'a oneOf with a not',
+      { allOf: [{ $ref: '#/components/schemas/Either' }, { not: { enum: ['me'] } }] },
+    ],
     [
       'the members of a discriminator',
       { oneOf: [{ $ref: '#/components/schemas/Range' }], discriminator: { propertyName: 'kind' } },

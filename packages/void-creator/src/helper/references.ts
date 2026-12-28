@@ -53,6 +53,9 @@ const UPPER_BOUNDS: ReadonlySet<string> = new Set([
   'maxProperties',
 ])
 
+/** The keywords an adapter writes alone: what is beside one in the same schema is not checked. */
+const COMBINATORS = ['oneOf', 'anyOf', 'not', 'if'] as const
+
 /** Whether a value is a schema with keywords, not the boolean OpenAPI 3.1 allows in its place. */
 function isSchema(value: unknown): value is Schema {
   return isRecord(value) && !Array.isArray(value)
@@ -115,6 +118,55 @@ function hasKeywordAbout(schema: Schema, other: Schema) {
   )
 }
 
+/** Whether a schema has a combinator, and the other a keyword that would be lost beside it. */
+function hasCombinatorBeside(schema: Schema, other: Schema) {
+  return (
+    COMBINATORS.some((key) => schema[key] !== undefined) &&
+    Object.keys(other).some((key) => !isAnnotation(key))
+  )
+}
+
+/** The types of a schema that another takes too, `integer` being a `number`. */
+function typesWithin(schema: Schema, other: Schema) {
+  const types: ReadonlySet<unknown> = new Set([other.type].flat())
+  return [schema.type]
+    .flat()
+    .filter((type) => types.has(type) || (type === 'integer' && types.has('number')))
+}
+
+/**
+ * Whether a number is within the bounds of a schema; `undefined` for another value, and for a
+ * fraction in `multipleOf`, which a division does not tell exactly.
+ */
+function isWithinBounds(value: unknown, schema: Schema) {
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf = 1 } = schema
+  if (typeof value !== 'number' || !Number.isInteger(multipleOf)) return undefined
+  return (
+    (minimum === undefined || (exclusiveMinimum === true ? value > minimum : value >= minimum)) &&
+    (maximum === undefined || (exclusiveMaximum === true ? value < maximum : value <= maximum)) &&
+    (typeof exclusiveMinimum !== 'number' || value > exclusiveMinimum) &&
+    (typeof exclusiveMaximum !== 'number' || value < exclusiveMaximum) &&
+    (schema.multipleOf === undefined || value % multipleOf === 0)
+  )
+}
+
+/**
+ * A joined schema with the values of its `enum` or `const` that the keywords beside it take: an
+ * adapter writes the values alone. `undefined` when none is left, or for keywords about a value
+ * that is not a number, which stay with the component.
+ */
+function settleValues(schema: Schema): Schema | undefined {
+  if (schema.const !== undefined) {
+    const isListed = schema.enum?.some((value) => isDeepStrictEqual(value, schema.const)) ?? true
+    return isListed && isWithinBounds(schema.const, schema) === true ? schema : undefined
+  }
+  if (schema.enum === undefined) return schema
+  const values = schema.enum.map((value) => ({ value, isWithin: isWithinBounds(value, schema) }))
+  if (values.some(({ isWithin }) => isWithin === undefined)) return undefined
+  const kept = values.flatMap(({ value, isWithin }) => (isWithin === true ? [value] : []))
+  return kept.length === 0 ? undefined : { ...schema, enum: kept }
+}
+
 /**
  * Two records in one, with `join` over the values of a key both have. `undefined` when `join`
  * has none for one.
@@ -135,14 +187,29 @@ function joinRecords(
 
 /**
  * One schema that checks what two both do, by the keywords of the two. `undefined` when it takes
- * more than one, as for a keyword each has with a value of its own (an `enum`).
+ * more than one, as for a keyword each has with a value of its own (a `pattern`), or a `oneOf`
+ * with a keyword beside it.
  */
 function joinSchemas(a: Schema, b: Schema): Schema | undefined {
+  // Nothing is joined to a schema that checks nothing, so the other is as it was written.
+  if (Object.keys(b).every(isAnnotation)) return { ...a, ...b }
+  if (Object.keys(a).every(isAnnotation)) return { ...a, ...b }
   if (hasKeywordAbout(a, b) || hasKeywordAbout(b, a)) return undefined
-  return joinRecords(a, b, (key, own, other) => {
+  if (hasCombinatorBeside(a, b) || hasCombinatorBeside(b, a)) return undefined
+  const joined = joinRecords(a, b, (key, own, other) => {
     // The second is the outer one: what it says of the value goes before what the component says.
     if (isAnnotation(key) || isDeepStrictEqual(own, other)) return other
     if (key === 'required') return [...new Set([...(a.required ?? []), ...(b.required ?? [])])]
+    if (key === 'type') {
+      const types = [...new Set([...typesWithin(a, b), ...typesWithin(b, a)])]
+      return types.length > 1 ? types : types[0]
+    }
+    if (key === 'enum') {
+      const values = (a.enum ?? []).filter((value) =>
+        (b.enum ?? []).some((candidate) => isDeepStrictEqual(value, candidate)),
+      )
+      return values.length === 0 ? undefined : values
+    }
     if (key === 'properties') {
       return joinRecords(a.properties ?? {}, b.properties ?? {}, (_, first, second) =>
         isSchema(first) && isSchema(second) ? joinSchemas(first, second) : undefined,
@@ -152,6 +219,7 @@ function joinSchemas(a: Schema, b: Schema): Schema | undefined {
     if (LOWER_BOUNDS.has(key)) return Math.max(own, other)
     return UPPER_BOUNDS.has(key) ? Math.min(own, other) : undefined
   })
+  return joined === undefined ? undefined : settleValues(joined)
 }
 
 /**
