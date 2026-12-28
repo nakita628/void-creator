@@ -21,7 +21,7 @@ import { mkdir, readFile, unlink, writeFile, writeOutput } from '../file/index.j
 import { fmt } from '../format/index.js'
 import type { HookLibrary, HookOperation } from '../generator/hooks.js'
 import { makeHooks } from '../generator/hooks.js'
-import { makeRoute } from '../generator/route.js'
+import { findBodyConflict, makeRoute } from '../generator/route.js'
 import { makeImports, rebaseImports, stripComments, toImportEntries } from '../helper/imports.js'
 import type { RouteFile } from '../helper/routes.js'
 import { collectRouteFiles } from '../helper/routes.js'
@@ -186,6 +186,19 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
       )
       return yield* new GenerateError({
         message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
+      })
+    }
+    const ambiguous = files.flatMap((routeFile) =>
+      routeFile.operations.flatMap((operation) => {
+        const mediaTypes = findBodyConflict(operation, openapi)
+        return mediaTypes.length === 0
+          ? []
+          : [`${operation.method} ${operation.path} (${mediaTypes.join(', ')})`]
+      }),
+    )
+    if (ambiguous.length > 0) {
+      return yield* new GenerateError({
+        message: `Void checks a JSON body against one schema, whatever its Content-Type, so nothing was written. The JSON media types of these request bodies have different schemas: ${ambiguous.join('; ')}`,
       })
     }
     // These files are written whole, so a route file of the same path would lose its handlers.

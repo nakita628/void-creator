@@ -1,7 +1,8 @@
-import type { ComponentAdapter, Components, ParamIn, Schema } from 'oas-truth'
+import type { ComponentAdapter, Components, OpenAPI, ParamIn, Schema } from 'oas-truth'
 
 import type { Method, RouteOperation } from '../helper/routes.js'
 import { resolveRef } from '../helper/routes.js'
+import { isSameSchema } from '../helper/schemas.js'
 
 /** A handler of a route file: everything but the function, which is the user's to write. */
 export type GeneratedRoute = {
@@ -41,12 +42,26 @@ function makeParametersSchema(operation: RouteOperation, place: ParamIn): Schema
   }
 }
 
-/** The schema of the JSON request body. Void's `body` slot reads JSON; other bodies are the handler's. */
-function makeBodySchema(operation: RouteOperation, components: Components | undefined) {
+/** The JSON media types of the request body, with their schemas. */
+function makeJsonBodies(operation: RouteOperation, components: Components | undefined) {
   const body = resolveRef(operation.operation.requestBody, components?.requestBodies)
-  const mediaType = Object.keys(body?.content ?? {}).find((name) => JSON_MEDIA_TYPE.test(name))
-  if (mediaType === undefined) return undefined
-  return resolveRef(body?.content?.[mediaType], components?.mediaTypes)?.schema
+  return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) =>
+    JSON_MEDIA_TYPE.test(mediaType)
+      ? [{ mediaType, schema: resolveRef(content, components?.mediaTypes)?.schema }]
+      : [],
+  )
+}
+
+/**
+ * The JSON media types of a request body that do not all have one schema; empty when they do.
+ * The `body` slot is one schema for every Content-Type, so it would check the requests of one
+ * media type against the schema of another.
+ */
+export function findBodyConflict(operation: RouteOperation, openapi: OpenAPI): readonly string[] {
+  const bodies = makeJsonBodies(operation, openapi.components)
+  return bodies.every(({ schema }) => isSameSchema(schema, bodies[0]?.schema, openapi))
+    ? []
+    : bodies.map(({ mediaType }) => mediaType)
 }
 
 /** One operation as a handler of its route file. */
@@ -58,7 +73,8 @@ export function makeRoute(
   const schemas = {
     params: makeParametersSchema(operation, 'path'),
     query: makeParametersSchema(operation, 'query'),
-    body: makeBodySchema(operation, components),
+    // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
+    body: makeJsonBodies(operation, components)[0]?.schema,
   }
   const places = { params: 'path', query: 'query', body: undefined } as const
   const slots = SLOTS.flatMap((slot) => {
