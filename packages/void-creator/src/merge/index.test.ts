@@ -90,26 +90,30 @@ export const GET = defineHandler(async (c) => {
   })
 
   it.each([
-    ['satisfies', '', '', ' satisfies object'],
-    ['as', '', '', ' as unknown as Handler'],
-    ['a type assertion', '', '<Handler>', ''],
-    ['parentheses', '', '(', ')'],
-    ['parentheses and satisfies', '', '((', ')!) satisfies object'],
-    ['a type annotation', ': Handler', '', ''],
-  ])('rewrites the validators inside %s, and keeps it', (_, annotation, before, after) => {
-    const file = (schema: string) => `import { defineHandler } from 'void'
+    ['satisfies', '', '', '', ' satisfies object'],
+    ['as', '', '', '', ' as unknown as Handler'],
+    ['a type assertion', '', '<Handler>', '', ''],
+    ['parentheses', '', '(', '', ')'],
+    ['parentheses and satisfies', '', '((', '', ')!) satisfies object'],
+    ['a type annotation', ': Handler', '', '', ''],
+    ['type arguments', '', '', '<Promise<Pet>>', ''],
+  ])(
+    'rewrites the validators of a route with %s, and keeps it',
+    (_, annotation, before, types, after) => {
+      const file = (schema: string) => `import { defineHandler } from 'void'
 import { ${schema} } from '../src/schemas'
 
-export const POST${annotation} = ${before}defineHandler.withValidator({ body: ${schema} })(async (c, { body }) => c.json(body))${after}
+export const POST${annotation} = ${before}defineHandler.withValidator({ body: ${schema} })${types}(async (c, { body }) => c.json(body))${after}
 `
-    const merged = [file('OldSchema'), file('NewPetSchema')].map((existing) =>
-      mergeRouteFile(existing, imports, [post], {
-        from: '../src/schemas',
-        spellings: ['../src/schemas'],
-      }),
-    )
-    expect(merged).toStrictEqual([file('NewPetSchema'), file('NewPetSchema')])
-  })
+      const merged = [file('OldSchema'), file('NewPetSchema')].map((existing) =>
+        mergeRouteFile(existing, imports, [post], {
+          from: '../src/schemas',
+          spellings: ['../src/schemas'],
+        }),
+      )
+      expect(merged).toStrictEqual([file('NewPetSchema'), file('NewPetSchema')])
+    },
+  )
 
   it('leaves a route exported in another form as it is', () => {
     const existing = `import { defineHandler } from 'void'

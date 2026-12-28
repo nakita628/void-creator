@@ -50,8 +50,12 @@ and leave the validators as they are:
 ```
 
 Run void-creator again after the document changes. The validators are rewritten from the
-document, and the handlers you wrote are kept. So is a type you put on a route
-(`defineHandler(...) satisfies Handler`, `export const GET: Handler = ...`).
+document, and the handlers you wrote are kept. So is a type you put on a route.
+Prefer `defineHandler(...) satisfies Handler`: with `export const GET: Handler = ...`, Void reads
+the input and the output of the route from `Handler`, and the hooks lose the ones of the
+validators and the handler.
+
+A `defineHandler` whose operation the document no longer has is removed, with its handler.
 
 A route you export in another form (`export function GET`, `export const GET = list`) is all
 yours: void-creator leaves it as it is, and its validators are yours to update.

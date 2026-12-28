@@ -136,9 +136,11 @@ export function mergeRouteFile(
     const last = args.at(-1)
     const handler =
       first === undefined || last === undefined ? route.stub : existing.slice(first.start, last.end)
-    // Only the call is written again: the types its user put around it stay.
-    const { start, end } = exported.call
-    edits.push({ start, end, text: `${route.head}(${handler})` })
+    // Only the call is written again: the types its user put on it and around it stay.
+    const { start, end, typeArguments } = exported.call
+    const types =
+      typeArguments === null ? '' : existing.slice(typeArguments.start, typeArguments.end)
+    edits.push({ start, end, text: `${route.head}${types}(${handler})` })
   }
   const edited = edits
     .toSorted((a, b) => b.start - a.start)
