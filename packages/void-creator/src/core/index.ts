@@ -188,7 +188,8 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
         message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
       })
     }
-    // These files are written whole, so a route file of the same path would lose its handlers. Under the other name of a route they would be read as the file it moved from.
+    // These files are written whole, so a route file of the same path would lose its handlers.
+    // Under the other name of a route they would be read as the file it moved from.
     const components = makeComponentFiles(openapi, config, adapter)
     const generated = new Set(
       [
