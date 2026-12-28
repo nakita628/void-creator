@@ -20,7 +20,7 @@ import {
 import { mkdir, readFile, unlink, writeFile, writeOutput } from '../file/index.js'
 import { fmt } from '../format/index.js'
 import type { HookLibrary, HookOperation } from '../generator/hooks.js'
-import { makeHooks } from '../generator/hooks.js'
+import { findExportConflicts, makeHooks } from '../generator/hooks.js'
 import { findBodyConflict, makeRoute } from '../generator/route.js'
 import { makeImports, rebaseImports, stripComments, toImportEntries } from '../helper/imports.js'
 import type { RouteFile } from '../helper/routes.js'
@@ -140,6 +140,7 @@ function makeHookOperations(
             : `${word.charAt(0).toUpperCase()}${word.slice(1)}`,
         )
         .join(''),
+      path: operation.path,
       pattern: `/${routeFile.file}`.replace(/\/index$/u, '').replace(/^$/u, '/'),
       method: operation.method,
       hasInput: makeRoute(operation, adapter, openapi.components).hasInput,
@@ -232,6 +233,16 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
     if (repeated.length > 0) {
       return yield* new GenerateError({
         message: `The hooks are named by method and path, and these are the name of two operations: ${repeated.join(', ')}`,
+      })
+    }
+    const conflicts = findExportConflicts(libraries, operations)
+    if (conflicts.length > 0) {
+      const lines = conflicts.map(
+        ({ name, operations: owners }) =>
+          `${name} (${owners.map(({ method, path: route }) => `${method} ${route}`).join(' and ')})`,
+      )
+      return yield* new GenerateError({
+        message: `The infinite hooks of a paginated operation need names no other operation has, so nothing was written. Two operations export each of these: ${lines.join('; ')}`,
       })
     }
     return { openapi, adapter, files, routesDir, libraries, operations, components }
