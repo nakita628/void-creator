@@ -640,7 +640,7 @@ export function findExportConflicts(
   libraries: readonly HookLibrary[],
   operations: readonly HookOperation[],
 ) {
-  const exported = libraries.flatMap((library) => {
+  const conflicts = libraries.flatMap((library) => {
     const owners = new Map<string, readonly HookOperation[]>()
     for (const operation of operations) {
       for (const declaration of makeOperation(library, operation)) {
@@ -648,12 +648,10 @@ export function findExportConflicts(
         if (name !== undefined) owners.set(name, [...(owners.get(name) ?? []), operation])
       }
     }
-    return [...owners]
+    return [...owners].filter(([, sharing]) => sharing.length > 1)
   })
-  // Libraries share names, and a name conflicts between the same operations in each of them.
-  return [...new Map(exported)].flatMap(([name, owners]) =>
-    owners.length > 1 ? [{ name, operations: owners }] : [],
-  )
+  // The adapters of TanStack Query name their helpers alike, so each conflict is reported once.
+  return [...new Map(conflicts)].map(([name, sharing]) => ({ name, operations: sharing }))
 }
 
 /**
