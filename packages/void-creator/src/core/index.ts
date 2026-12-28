@@ -189,6 +189,28 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
         message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
       })
     }
+    // The components and the hooks are written whole, so a route file of the same path would lose
+    // its handlers. Under the other name of a route they would be read as the file it moved from.
+    const components = makeComponentFiles(openapi, config, adapter)
+    const generated = new Set(
+      [
+        ...components.files.map((file) => file.path),
+        ...HOOK_LIBRARIES.flatMap((library) => config[library]?.output ?? []),
+      ].map((file) => path.resolve(file)),
+    )
+    const overwritten = files.flatMap((routeFile) => {
+      const file = [routeFile.file, routeFile.alternate]
+        .filter((name) => name !== undefined)
+        .map((name) => path.join(routesDir, `${name}.ts`))
+        .find((name) => generated.has(path.resolve(name)))
+      const route = routeFile.operations[0]?.path
+      return file === undefined || route === undefined ? [] : [`${file} is a file of ${route}`]
+    })
+    if (overwritten.length > 0) {
+      return yield* new GenerateError({
+        message: `The components and the hooks need files no route has, so nothing was written: ${overwritten.join('; ')}. Set another output for them.`,
+      })
+    }
     const libraries = HOOK_LIBRARIES.filter((library) => config[library] !== undefined)
     const operations = libraries.length === 0 ? [] : makeHookOperations(files, adapter, openapi)
     // Two operations of one name would be two hooks of one name, which is not a module.
@@ -199,7 +221,6 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
         message: `The hooks are named by method and path, and these are the name of two operations: ${repeated.join(', ')}`,
       })
     }
-    const components = makeComponentFiles(openapi, config, adapter)
     yield* Effect.forEach(components.files, (file) =>
       emit(stripComments(file.code), file.path, config),
     )
