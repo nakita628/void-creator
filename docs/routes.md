@@ -93,6 +93,11 @@ A path with other paths below it is the `index.ts` of its directory: `/pets` is
 that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
 names both paths and the file they share.
 
+The `body` of `withValidator` is one schema, and Void checks a JSON body against it whatever the
+Content-Type. A request body with two JSON media types (`application/json` and
+`application/vnd.pet+json`) has to give them the same schema. When they differ, void-creator stops
+before writing anything and names the operation and the media types.
+
 The components, the hooks and the `db` schema are written whole on every run, so none can be a
 file of a route.
 With `output: 'src'`, a `/components` path has the file of the default `src/components/index.ts`:

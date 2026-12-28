@@ -42,6 +42,12 @@ function resolved(file: string) {
   )
 }
 
+/** The document with one operation, `POST /pets`, that takes a body of `content`. */
+function writePost(content: object, components: object = SPEC.components) {
+  const paths = { '/pets': { post: { requestBody: { content }, responses: {} } } }
+  fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
+}
+
 describe('voidCreator', () => {
   const origin = process.cwd()
   let dir: string
@@ -380,6 +386,71 @@ export type Title = v.InferOutput<typeof TitleSchema>
       run({ input: 'openapi.json', swr: { output: './routes/health.ts' } }),
     ).rejects.toThrow('routes/health.ts is a file of /health')
     expect(fs.existsSync('routes')).toBe(false)
+  })
+
+  it('fails on JSON media types of one body with different schemas, in either order', async () => {
+    const pet = {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'integer' } },
+    }
+    const named = {
+      type: 'object',
+      required: ['id', 'name'],
+      properties: { id: { type: 'integer' }, name: { type: 'string' } },
+    }
+    const json = { 'application/json': { schema: pet } }
+    const vendor = { 'application/vnd.pet+json': { schema: named } }
+    writePost({ ...json, ...vendor })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      'Void checks a JSON body against one schema, whatever its Content-Type, so nothing was written. The JSON media types of these request bodies have different schemas: POST /pets (application/json, application/vnd.pet+json)',
+    )
+    writePost({ ...vendor, ...json })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      'POST /pets (application/vnd.pet+json, application/json)',
+    )
+    writePost({ 'application/json': {}, ...vendor })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow('POST /pets')
+    // `description` is a property here, not what describes the schema.
+    const text = { ...pet.properties, description: { type: 'string' } }
+    writePost({ ...json, 'application/vnd.pet+json': { schema: { ...pet, properties: text } } })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow('POST /pets')
+    const ref = { $ref: '#/components/schemas/Pet' }
+    writePost(
+      {
+        'application/json': { schema: ref },
+        'application/vnd.pet+json': { schema: { ...ref, required: ['name'] } },
+      },
+      { schemas: { Pet: pet } },
+    )
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow('POST /pets')
+    expect(fs.existsSync('src')).toBe(false)
+    expect(fs.existsSync('routes')).toBe(false)
+
+    const body = async () => {
+      await run({ input: 'openapi.json', format: { printWidth: 200 } })
+      return /withValidator\(\{ body: (.*) \}\)\(async/u.exec(
+        fs.readFileSync('routes/pets.ts', 'utf8'),
+      )?.[1]
+    }
+    writePost(json)
+    await expect(body()).resolves.toBe('z.object({ id: z.int() })')
+    writePost(vendor)
+    await expect(body()).resolves.toBe('z.object({ id: z.int(), name: z.string() })')
+    // One schema under two media types is one validator, by reference or not.
+    const described = { id: { type: 'integer', description: 'The id' } }
+    writePost({
+      ...json,
+      'application/vnd.pet+json': {
+        schema: { ...pet, description: 'A pet', properties: described },
+      },
+    })
+    await expect(body()).resolves.toBe('z.object({ id: z.int() })')
+    writePost({ 'application/vnd.pet+json': { schema: ref }, ...json }, { schemas: { Pet: pet } })
+    await expect(body()).resolves.toBe('PetSchema')
+    // The body slot does not read a form.
+    writePost({ 'multipart/form-data': { schema: named }, ...json })
+    await expect(body()).resolves.toBe('z.object({ id: z.int() })')
   })
 
   it('checks the routes before the db schema is written, and against its file', async () => {
