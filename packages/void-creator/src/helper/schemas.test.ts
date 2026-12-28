@@ -37,6 +37,11 @@ describe('isSameSchema', () => {
       { ...pet, properties: { ...pet.properties, name: { type: 'string', enum: ['b', 'a'] } } },
       pet,
     ],
+    [
+      'the order of a list of dependentRequired',
+      { ...pet, dependentRequired: { id: ['name', 'tag'], name: ['id'] } },
+      { ...pet, dependentRequired: { name: ['id'], id: ['tag', 'name'] } },
+    ],
     ['what describes a schema', { ...pet, readOnly: true, xml: { name: 'pet' } }, pet],
     ['a schema that holds itself', ref('Node'), ref('Twin')],
     ['a reference to itself', ref('Loop'), ref('Loop')],
@@ -48,6 +53,16 @@ describe('isSameSchema', () => {
   it.each([
     ['a keyword', { ...pet, required: ['id'] }, pet],
     ['a keyword beside a reference', { ...ref('Pet'), required: ['id'] }, ref('Pet')],
+    [
+      'a name in a list of dependentRequired',
+      { ...pet, dependentRequired: { id: ['name'] } },
+      { ...pet, dependentRequired: { id: ['name', 'tag'] } },
+    ],
+    [
+      'a property of dependentRequired',
+      { ...pet, dependentRequired: { id: ['name'] } },
+      { ...pet, dependentRequired: { id: ['name'], name: ['id'] } },
+    ],
     [
       'a property named like an annotation',
       { ...pet, properties: { ...pet.properties, title: { type: 'string' } } },

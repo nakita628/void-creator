@@ -488,6 +488,22 @@ export type Title = v.InferOutput<typeof TitleSchema>
     await expect(body()).resolves.toBe('z.object({ id: z.int() })')
     writePost({ 'application/vnd.pet+json': { schema: ref }, ...json }, { schemas: { Pet: pet } })
     await expect(body()).resolves.toBe('PetSchema')
+    const dependent = (...names: readonly string[]) => ({
+      schema: { ...named, required: ['id'], dependentRequired: { id: names } },
+    })
+    writePost({
+      'application/json': dependent('id', 'name'),
+      'application/vnd.pet+json': dependent('name', 'id'),
+    })
+    await expect(run({ input: 'openapi.json' })).resolves.toStrictEqual([
+      'src/components/index.ts',
+      'routes/pets.ts',
+    ])
+    writePost({
+      'application/json': dependent('name'),
+      'application/vnd.pet+json': dependent('name', 'id'),
+    })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow('POST /pets')
     // The second use of an external file is bundled as a `$ref` to the first.
     fs.writeFileSync('pet.json', JSON.stringify(pet))
     const external = { schema: { $ref: './pet.json' } }
