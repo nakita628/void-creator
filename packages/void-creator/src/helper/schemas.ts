@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { isRecord } from 'oas-truth'
 
 /** The keywords that describe a schema: a validator checks the same without them. */
-const ANNOTATIONS: ReadonlySet<string> = new Set([
+export const ANNOTATIONS: ReadonlySet<string> = new Set([
   '$comment',
   'title',
   'description',
@@ -33,7 +33,7 @@ const NAMED: ReadonlySet<string> = new Set([
 ])
 
 /** What a local `$ref` (`#/components/schemas/Pet`) names in the document. */
-function resolvePointer(ref: string, document: unknown): unknown {
+export function resolvePointer(ref: string, document: unknown): unknown {
   if (!ref.startsWith('#/')) return undefined
   return ref
     .slice(2)

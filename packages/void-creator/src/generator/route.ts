@@ -1,5 +1,6 @@
 import type { ComponentAdapter, Components, OpenAPI, ParamIn, Schema } from 'oas-truth'
 
+import { inlineReferences } from '../helper/references.js'
 import type { Method, RouteOperation } from '../helper/routes.js'
 import { resolveRef } from '../helper/routes.js'
 import { isSameSchema } from '../helper/schemas.js'
@@ -23,8 +24,19 @@ const NOT_IMPLEMENTED = "return c.json({ message: 'Not Implemented' }, 501)"
 /** `application/json` and the `+json` types, with or without parameters. */
 const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu
 
-/** An object schema of the parameters of one place, or `undefined` when there are none. */
-function makeParametersSchema(operation: RouteOperation, place: ParamIn): Schema | undefined {
+/**
+ * An object schema of the parameters of one place, or `undefined` when there are none.
+ *
+ * A parameter arrives as text, and a component is declared for a JSON value, which `"3"` is not.
+ * So a `$ref` is written as the schema it names, for the adapter to read the text by. One that
+ * reads its text as its declaration reads a JSON value (a string) stays the declaration.
+ */
+function makeParametersSchema(
+  operation: RouteOperation,
+  place: ParamIn,
+  adapter: ComponentAdapter,
+  components: Components | undefined,
+): Schema | undefined {
   const parameters = operation.parameters.filter((parameter) => parameter.in === place)
   if (parameters.length === 0) return undefined
   const required = parameters
@@ -35,7 +47,11 @@ function makeParametersSchema(operation: RouteOperation, place: ParamIn): Schema
     properties: Object.fromEntries(
       parameters.map((parameter) => [
         parameter.name,
-        parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {},
+        inlineReferences(
+          parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {},
+          components?.schemas ?? {},
+          (component) => adapter.toExpression(component, place) === adapter.toExpression(component),
+        ),
       ]),
     ),
     ...(required.length > 0 && { required }),
@@ -71,8 +87,8 @@ export function makeRoute(
   components: Components | undefined,
 ): GeneratedRoute {
   const schemas = {
-    params: makeParametersSchema(operation, 'path'),
-    query: makeParametersSchema(operation, 'query'),
+    params: makeParametersSchema(operation, 'path', adapter, components),
+    query: makeParametersSchema(operation, 'query', adapter, components),
     // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
     body: makeJsonBodies(operation, components)[0]?.schema,
   }

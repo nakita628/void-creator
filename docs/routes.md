@@ -38,6 +38,16 @@ export const PUT = defineHandler.withValidator({
 })
 ```
 
+A parameter whose schema is a `$ref` to an integer, a number or a boolean is read the same way:
+the schema of the component is written in the route, and the component stays as strict as it is
+for a JSON value. A `$ref` to a string is the component itself.
+
+Keywords beside the `$ref`, and the other members of an `allOf`, are joined with the schema of the
+component. Some do not join, such as a `oneOf`, `anyOf` or `not` with keywords beside it, or two
+different `pattern`s. Such a parameter is checked by the component as it is declared, which
+refuses the text of a number or a boolean. Write its schema in the parameter instead, each keyword
+in the member of the `oneOf` or `anyOf` it is about: keywords beside those are not checked.
+
 ## Writing the handlers
 
 The handler void-creator writes answers `501 Not Implemented`. Replace its body with your own,
