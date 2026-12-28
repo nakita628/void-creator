@@ -74,6 +74,11 @@ function isWithin(values: unknown, others: unknown) {
   )
 }
 
+/** Whether two values of a keyword hold the same members, in any order. */
+function isSameSet(first: unknown, second: unknown) {
+  return isWithin(first, second) && isWithin(second, first)
+}
+
 /**
  * Whether two schemas of the document check the same: equal but for what describes them, the
  * order of a list that has none, and a `$ref` in the place of the schema it names, at any depth.
@@ -96,10 +101,13 @@ export function isSameSchema(first: unknown, second: unknown, document: unknown)
     return [...new Set([...checksOf(left), ...checksOf(right)])].every((key) => {
       const [own, other] = [left[key], right[key]]
       if (DATA.has(key)) return isDeepStrictEqual(own, other)
-      if (SETS.has(key)) return isWithin(own, other) && isWithin(other, own)
+      if (SETS.has(key)) return isSameSet(own, other)
       if (NAMED.has(key) && isRecord(own) && isRecord(other)) {
         return [...new Set([...Object.keys(own), ...Object.keys(other)])].every((name) =>
-          isSame(own[name], other[name]),
+          // The names one property requires are a list in no order, as those of `required`.
+          key === 'dependentRequired'
+            ? isSameSet(own[name], other[name])
+            : isSame(own[name], other[name]),
         )
       }
       return isSame(own, other)
