@@ -38,6 +38,10 @@ export const PUT = defineHandler.withValidator({
 })
 ```
 
+A parameter whose schema is a `$ref` to an integer, a number or a boolean is read the same way:
+the schema of the component is written in the route, and the component stays as strict as it is
+for a JSON value. A `$ref` to a string is the component itself.
+
 ## Writing the handlers
 
 The handler void-creator writes answers `501 Not Implemented`. Replace its body with your own,

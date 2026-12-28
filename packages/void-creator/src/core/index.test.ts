@@ -388,6 +388,46 @@ export type Title = v.InferOutput<typeof TitleSchema>
     expect(fs.existsSync('routes')).toBe(false)
   })
 
+  it.each(['zod', 'valibot', 'arktype'] as const)(
+    'reads a parameter whose schema is a $ref as text, with %s',
+    async (schema) => {
+      const schemas = {
+        Count: { type: 'integer', minimum: 1 },
+        Flag: { type: 'boolean' },
+        Name: { type: 'string', minLength: 1 },
+      }
+      const routeOf = async (count: object, limited: object, flag: object) => {
+        const parameters = [
+          { name: 'id', in: 'path', required: true, schema: count },
+          { name: 'count', in: 'query', required: true, schema: count },
+          { name: 'limited', in: 'query', schema: limited },
+          { name: 'flag', in: 'query', schema: flag },
+          { name: 'name', in: 'query', schema: { $ref: '#/components/schemas/Name' } },
+        ]
+        const paths = { '/pets/{id}': { get: { parameters, responses: {} } } }
+        fs.writeFileSync(
+          'openapi.json',
+          JSON.stringify({ ...SPEC, paths, components: { schemas } }),
+        )
+        await run({ input: 'openapi.json', schema })
+        return fs.readFileSync('routes/pets/[id].ts', 'utf8')
+      }
+      const count = { $ref: '#/components/schemas/Count' }
+      const route = await routeOf(
+        count,
+        { ...count, maximum: 5 },
+        { allOf: [{ $ref: '#/components/schemas/Flag' }] },
+      )
+      // A string is read as the component checks it, so its declaration stays.
+      expect(/import \{ (.*) \} from '\.\.\/\.\.\/src\/components'/u.exec(route)?.[1]).toBe(
+        'NameSchema',
+      )
+      expect(route).toBe(
+        await routeOf(schemas.Count, { ...schemas.Count, maximum: 5 }, schemas.Flag),
+      )
+    },
+  )
+
   it('fails on JSON media types of one body with different schemas, in either order', async () => {
     const pet = {
       type: 'object',
