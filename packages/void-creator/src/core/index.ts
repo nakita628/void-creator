@@ -163,11 +163,10 @@ function writeHooks(
 }
 
 /**
- * Parses the document and writes its components, then a Void route file per path: a
- * `defineHandler` per operation, validated by the parameters and the JSON body the document
- * declares. A route file that is already there keeps its handlers. Returns the files written.
+ * Parses the document into what `writeRoutes` writes, and fails on a document or a config that
+ * would lose a handler. It writes nothing, so a run that fails here leaves every file as it is.
  */
-function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: VoidCreatorConfig) {
+function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: VoidCreatorConfig) {
   return Effect.gen(function* () {
     const openapi = yield* parseOpenAPI(input)
     const adapter = makeAdapter(config.schema ?? 'zod')
@@ -189,13 +188,13 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
         message: `Void serves one path per route file, so nothing was written: ${lines.join('; ')}`,
       })
     }
-    // The components and the hooks are written whole, so a route file of the same path would lose
-    // its handlers. Under the other name of a route they would be read as the file it moved from.
+    // These files are written whole, so a route file of the same path would lose its handlers. Under the other name of a route they would be read as the file it moved from.
     const components = makeComponentFiles(openapi, config, adapter)
     const generated = new Set(
       [
         ...components.files.map((file) => file.path),
         ...HOOK_LIBRARIES.flatMap((library) => config[library]?.output ?? []),
+        ...(config.db === undefined ? [] : [config.db.output ?? DEFAULT_DB_OUTPUT]),
       ].map((file) => path.resolve(file)),
     )
     const overwritten = files.flatMap((routeFile) => {
@@ -208,7 +207,7 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
     })
     if (overwritten.length > 0) {
       return yield* new GenerateError({
-        message: `The components and the hooks need files no route has, so nothing was written: ${overwritten.join('; ')}. Set another output for them.`,
+        message: `The components, the hooks and the db schema need files no route has, so nothing was written: ${overwritten.join('; ')}. Set another output for what is written there, and remove what an earlier run wrote of it from the file.`,
       })
     }
     const libraries = HOOK_LIBRARIES.filter((library) => config[library] !== undefined)
@@ -221,6 +220,21 @@ function writeRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Voi
         message: `The hooks are named by method and path, and these are the name of two operations: ${repeated.join(', ')}`,
       })
     }
+    return { openapi, adapter, files, routesDir, libraries, operations, components }
+  })
+}
+
+/**
+ * Writes the components of the document, then a Void route file per path: a `defineHandler` per
+ * operation, validated by the parameters and the JSON body the document declares. A route file
+ * that is already there keeps its handlers. Returns the files written.
+ */
+function writeRoutes(
+  plan: Effect.Success<ReturnType<typeof planRoutes>>,
+  config: VoidCreatorConfig,
+) {
+  return Effect.gen(function* () {
+    const { openapi, adapter, files, routesDir, libraries, operations, components } = plan
     yield* Effect.forEach(components.files, (file) =>
       emit(stripComments(file.code), file.path, config),
     )
@@ -273,8 +287,10 @@ function writeDbSchema(db: NonNullable<VoidCreatorConfig['db']>, config: VoidCre
  */
 export function voidCreator(config: VoidCreatorConfig) {
   return Effect.gen(function* () {
+    // Both write files, so the routes are checked before either does.
+    const plan = config.input === undefined ? undefined : yield* planRoutes(config.input, config)
     const schema = config.db === undefined ? [] : yield* writeDbSchema(config.db, config)
-    const routes = config.input === undefined ? [] : yield* writeRoutes(config.input, config)
+    const routes = plan === undefined ? [] : yield* writeRoutes(plan, config)
     return [...schema, ...routes]
   })
 }

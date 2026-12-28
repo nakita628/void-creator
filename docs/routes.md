@@ -83,10 +83,12 @@ A path with other paths below it is the `index.ts` of its directory: `/pets` is
 that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
 names both paths and the file they share.
 
-The components and the hooks are written whole on every run, so neither can be a file of a route.
+The components, the hooks and the `db` schema are written whole on every run, so none can be a
+file of a route.
 With `output: 'src'`, a `/components` path has the file of the default `src/components/index.ts`:
 void-creator stops before writing anything and names the file and the path. Give the components
-another `output`.
+another `output`, and if an earlier run wrote them to that file, remove them from it first: what
+is in the file of a route is kept as yours.
 
 [examples/petstore](https://github.com/nakita628/void-creator/tree/main/examples/petstore) is a
 project generated this way.
