@@ -50,7 +50,11 @@ and leave the validators as they are:
 ```
 
 Run void-creator again after the document changes. The validators are rewritten from the
-document, and the handlers you wrote are kept.
+document, and the handlers you wrote are kept. So is a type you put on a route
+(`defineHandler(...) satisfies Handler`, `export const GET: Handler = ...`).
+
+A route you export in another form (`export function GET`, `export const GET = list`) is all
+yours: void-creator leaves it as it is, and its validators are yours to update.
 
 A path that gains a path below it becomes the `index.ts` of its directory: `routes/health.ts`
 moves to `routes/health/index.ts` when the document adds `/health/live`, and back when it is
