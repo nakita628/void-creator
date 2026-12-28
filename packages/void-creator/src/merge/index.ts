@@ -139,7 +139,9 @@ export function mergeRouteFile(
     // Only the call is written again: the types its user put on it and around it stay.
     const { start, end, typeArguments } = exported.call
     const types =
-      typeArguments === null ? '' : existing.slice(typeArguments.start, typeArguments.end)
+      typeArguments === null || typeArguments === undefined
+        ? ''
+        : existing.slice(typeArguments.start, typeArguments.end)
     edits.push({ start, end, text: `${route.head}${types}(${handler})` })
   }
   const edited = edits

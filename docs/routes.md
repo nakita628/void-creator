@@ -55,7 +55,9 @@ Prefer `defineHandler(...) satisfies Handler`: with `export const GET: Handler =
 the input and the output of the route from `Handler`, and the hooks lose the ones of the
 validators and the handler.
 
-A `defineHandler` whose operation the document no longer has is removed, with its handler.
+When a path loses an operation, its `defineHandler` is removed from the route file, with its
+handler. The route file of a path the document no longer has is left where it is: remove it
+yourself, or Void still serves it.
 
 A route you export in another form (`export function GET`, `export const GET = list`) is all
 yours: void-creator leaves it as it is, and its validators are yours to update.
