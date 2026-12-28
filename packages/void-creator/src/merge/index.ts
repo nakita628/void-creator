@@ -1,23 +1,37 @@
+import type { Expression } from 'oxc-parser'
+
 import type { GeneratedRoute } from '../generator/route.js'
 import type { ImportEntry, Statement } from '../helper/imports.js'
 import { makeImports, parse, toImportEntries, toImportEntry } from '../helper/imports.js'
 
 const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 
-function renderRoute(route: GeneratedRoute, handler: string) {
-  return `export const ${route.method} = ${route.head}(${handler})`
+function renderRoute(route: GeneratedRoute) {
+  return `export const ${route.method} = ${route.head}(${route.stub})`
+}
+
+/** The expression inside what is around it for the type checker only, parentheses included. */
+function toRuntimeExpression(expression: Expression): Expression {
+  return expression.type === 'TSSatisfiesExpression' ||
+    expression.type === 'TSAsExpression' ||
+    expression.type === 'TSTypeAssertion' ||
+    expression.type === 'TSNonNullExpression' ||
+    expression.type === 'ParenthesizedExpression'
+    ? toRuntimeExpression(expression.expression)
+    : expression
 }
 
 /** The source of a new route file. */
 export function renderRouteFile(importLines: string, routes: readonly GeneratedRoute[]) {
-  const body = routes.map((route) => renderRoute(route, route.stub)).join('\n\n')
+  const body = routes.map(renderRoute).join('\n\n')
   return importLines === '' ? `${body}\n` : `${importLines}\n\n${body}\n`
 }
 
 /**
  * The methods a statement exports. `call` is the call void-creator writes the validators of,
- * `defineHandler(...)` or `defineHandler.withValidator({...})(...)`; an export in any other
- * form (`export function GET`, `export const GET = handler`, `export { GET }`) has none.
+ * `defineHandler(...)` or `defineHandler.withValidator({...})(...)`, with a type check around it
+ * (`satisfies`, `as`) or without; an export in any other form (`export function GET`,
+ * `export const GET = handler`, `export { GET }`) has none.
  */
 function toRouteExports(statement: Statement) {
   if (statement.type !== 'ExportNamedDeclaration') return []
@@ -39,7 +53,7 @@ function toRouteExports(statement: Statement) {
   const isSingle = declaration.declarations.length === 1
   return declaration.declarations.flatMap((declarator) => {
     if (declarator.id.type !== 'Identifier' || !METHODS.has(declarator.id.name)) return []
-    const { init } = declarator
+    const init = declarator.init === null ? undefined : toRuntimeExpression(declarator.init)
     if (!isSingle || init?.type !== 'CallExpression') {
       return [{ method: declarator.id.name, call: undefined }]
     }
@@ -122,7 +136,13 @@ export function mergeRouteFile(
     const last = args.at(-1)
     const handler =
       first === undefined || last === undefined ? route.stub : existing.slice(first.start, last.end)
-    edits.push({ start: statement.start, end: statement.end, text: renderRoute(route, handler) })
+    // Only the call is written again: the types its user put on it and around it stay.
+    const { start, end, typeArguments } = exported.call
+    const types =
+      typeArguments === null || typeArguments === undefined
+        ? ''
+        : existing.slice(typeArguments.start, typeArguments.end)
+    edits.push({ start, end, text: `${route.head}${types}(${handler})` })
   }
   const edited = edits
     .toSorted((a, b) => b.start - a.start)
@@ -130,9 +150,7 @@ export function mergeRouteFile(
       (code, edit) => `${code.slice(0, edit.start)}${edit.text}${code.slice(edit.end)}`,
       existing,
     )
-  const added = routes
-    .filter((route) => !found.has(route.method))
-    .map((route) => renderRoute(route, route.stub))
+  const added = routes.filter((route) => !found.has(route.method)).map(renderRoute)
   const body = [edited.trim(), ...added].filter((part) => part !== '').join('\n\n')
   const imports = makeImports([], [...generatedImports, ...existingImports], body)
   if (imports === '') return `${body}\n`
