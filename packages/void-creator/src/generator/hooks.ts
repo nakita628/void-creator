@@ -10,6 +10,8 @@ export type HookLibrary = 'swr' | 'tanstack-query' | 'vue-query' | 'svelte-query
 export type HookOperation = {
   /** The method and the path as one name: `GetPetsPetId`. */
   readonly name: string
+  /** The path as the document writes it: `/pets/{petId}`. */
+  readonly path: string
   /** The key of the route in Void's `RouteMap`: `/api/pets/[petId]`. */
   readonly pattern: string
   readonly method: Method
@@ -595,8 +597,22 @@ function makeTanstackMutation(flavor: Flavor, shape: Shape) {
   ]
 }
 
+function makeShape(operation: HookOperation): Shape {
+  const path = JSON.stringify(operation.pattern)
+  const route = `RouteMap[${path}]['${operation.method}']`
+  return {
+    name: operation.name,
+    path,
+    method: operation.method,
+    input: operation.hasInput ? `${route}['input']` : undefined,
+    output: `${route}['output']`,
+    paginated: operation.paginated,
+  }
+}
+
 /** The declarations of one operation: its keys, and its hooks. */
-function makeOperation(library: HookLibrary, shape: Shape) {
+function makeOperation(library: HookLibrary, operation: HookOperation) {
+  const shape = makeShape(operation)
   const infinite = shape.paginated ? shape.input : undefined
   if (library === 'swr') {
     return shape.method === 'GET'
@@ -616,26 +632,36 @@ function makeOperation(library: HookLibrary, shape: Shape) {
 }
 
 /**
+ * The functions that two operations would both export from the module of one of the libraries,
+ * with the operations. Operations of different names can: the infinite helpers of a paginated
+ * `GetPets` are named as the helpers of `GetPetsInfinite`.
+ */
+export function findExportConflicts(
+  libraries: readonly HookLibrary[],
+  operations: readonly HookOperation[],
+) {
+  const conflicts = libraries.flatMap((library) => {
+    const owners = new Map<string, readonly HookOperation[]>()
+    for (const operation of operations) {
+      for (const declaration of makeOperation(library, operation)) {
+        const name = /^export function (\w+)/u.exec(declaration)?.[1]
+        if (name !== undefined) owners.set(name, [...(owners.get(name) ?? []), operation])
+      }
+    }
+    return [...owners].filter(([, sharing]) => sharing.length > 1)
+  })
+  // The adapters of TanStack Query name their helpers alike, so each conflict is reported once.
+  return [...new Map(conflicts)].map(([name, sharing]) => ({ name, operations: sharing }))
+}
+
+/**
  * The hooks of a library for the operations of the document, as one module. A `GET` is a query,
  * and an infinite one too when it is paginated and takes an input to page through; every other
  * method is a mutation. The types are read off Void's own: the `input` and `output` of the route
  * in `RouteMap`, so a hook follows its handler, not the document.
  */
 export function makeHooks(library: HookLibrary, operations: readonly HookOperation[]) {
-  const body = operations
-    .flatMap((operation) => {
-      const path = JSON.stringify(operation.pattern)
-      const route = `RouteMap[${path}]['${operation.method}']`
-      return makeOperation(library, {
-        name: operation.name,
-        path,
-        method: operation.method,
-        input: operation.hasInput ? `${route}['input']` : undefined,
-        output: `${route}['output']`,
-        paginated: operation.paginated,
-      })
-    })
-    .join('\n\n')
+  const body = operations.flatMap((operation) => makeOperation(library, operation)).join('\n\n')
   const { client, imports } = MODULES[library]
   const lines = imports.flatMap((module) => {
     const values = (module.values ?? []).filter((name) => isUsed(name, body))

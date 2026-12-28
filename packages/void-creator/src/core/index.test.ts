@@ -718,4 +718,41 @@ export function useImmutableGetHealth<TError = unknown>(options?: {
     expect(fs.existsSync('src')).toBe(false)
     expect(fs.existsSync('routes')).toBe(false)
   })
+
+  it('fails on an infinite hook named as a hook of another operation, before anything is written', async () => {
+    const parameters = [{ name: 'page', in: 'query', schema: { type: 'integer' } }]
+    const paths = {
+      '/foo/{id}': { get: { 'x-pagination': true, parameters, responses: {} } },
+      '/foo/{id}/infinite': { get: { responses: {} } },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    const both = '(GET /foo/{id} and GET /foo/{id}/infinite)'
+    const message =
+      'The infinite hooks of a paginated operation need names no other operation has, so nothing was written. Two operations export each of these: '
+    const queries = `getGetFooIdInfiniteQueryKey ${both}; getGetFooIdInfiniteQueryOptions ${both}`
+    const swr = { output: 'src/swr.ts' }
+    const query = { output: 'src/query.ts' }
+    await expect(run({ input: 'openapi.json', swr })).rejects.toThrow(
+      `${message}getGetFooIdInfiniteKey ${both}`,
+    )
+    await Promise.all(
+      ['tanstack-query', 'vue-query', 'svelte-query', 'solid-query'].map((library) =>
+        expect(run({ input: 'openapi.json', [library]: query })).rejects.toThrow(
+          `${message}${queries}`,
+        ),
+      ),
+    )
+    await expect(
+      run({ input: 'openapi.json', 'tanstack-query': query, 'vue-query': query, swr }),
+    ).rejects.toThrow(`${message}getGetFooIdInfiniteKey ${both}; ${queries}`)
+    expect(fs.existsSync('src')).toBe(false)
+    expect(fs.existsSync('routes')).toBe(false)
+
+    // No infinite hooks are written without hooks, or without `x-pagination`.
+    await run({ input: 'openapi.json' })
+    const plain = { ...paths, '/foo/{id}': { get: { parameters, responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths: plain }))
+    await run({ input: 'openapi.json', 'tanstack-query': query, swr })
+    expect(fs.existsSync('src/query.ts')).toBe(true)
+  })
 })

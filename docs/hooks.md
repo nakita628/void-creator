@@ -113,6 +113,10 @@ const pets = useInfiniteGetPets(
 `initialPageParam` and `getNextPageParam` in `options.query`, and only `getRequestArgs` in the
 second argument; SWR takes `getRequestArgs(args, index)` in `options.pagination`.
 
+The keys and the options of the infinite hooks of `/pets` have the names of those of a
+`GET /pets-infinite`. A document with both stops the run before anything is written, and the
+error names the two operations.
+
 ## What is not written
 
 - A body that is not JSON has no validator in the route, so the mutation takes no `body`. Call
