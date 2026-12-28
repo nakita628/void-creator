@@ -338,6 +338,69 @@ export type Title = v.InferOutput<typeof TitleSchema>
     expect(fs.existsSync('routes/api')).toBe(false)
   })
 
+  it('fails on a route file that is the module of the components, before anything is written', async () => {
+    const responses = { 200: { description: 'OK' } }
+    const paths = {
+      '/components': { get: { responses } },
+      '/components/featured': { get: { responses } },
+    }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    // With the components elsewhere, the handler is kept.
+    const separate = { components: { output: 'generated/models.ts' } }
+    await run({ input: 'openapi.json', output: 'src', ...separate })
+    const edited = fs
+      .readFileSync('src/components/index.ts', 'utf8')
+      .replace(
+        "c.json({ message: 'Not Implemented' }, 501)",
+        "c.json({ message: 'KEEP_LIST' }, 200)",
+      )
+    fs.writeFileSync('src/components/index.ts', edited)
+    await run({ input: 'openapi.json', output: 'src', ...separate })
+    expect(fs.readFileSync('src/components/index.ts', 'utf8')).toBe(edited)
+
+    fs.rmSync('src/components/featured.ts')
+    await expect(run({ input: 'openapi.json', output: './src/' })).rejects.toThrow(
+      'The components, the hooks and the db schema need files no route has, so nothing was written: src/components/index.ts is a file of /components. Set another output for what is written there, and remove what an earlier run wrote of it from the file.',
+    )
+    expect(fs.readFileSync('src/components/index.ts', 'utf8')).toBe(edited)
+    expect(fs.existsSync('src/components/featured.ts')).toBe(false)
+  })
+
+  it('fails on components under the other name of a route file', async () => {
+    const paths = { '/components': { get: { responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await expect(run({ input: 'openapi.json', output: 'src' })).rejects.toThrow(
+      'src/components/index.ts is a file of /components',
+    )
+    expect(fs.existsSync('src')).toBe(false)
+  })
+
+  it('fails on hooks written to a route file', async () => {
+    await expect(
+      run({ input: 'openapi.json', swr: { output: './routes/health.ts' } }),
+    ).rejects.toThrow('routes/health.ts is a file of /health')
+    expect(fs.existsSync('routes')).toBe(false)
+  })
+
+  it('checks the routes before the db schema is written, and against its file', async () => {
+    fs.mkdirSync('prisma')
+    fs.writeFileSync('prisma/schema.prisma', 'model Pet {\n  id Int @id\n}\n')
+    const db = { input: 'prisma/schema.prisma', output: 'src/db/schema.ts' } as const
+    const paths = { '/db/schema': { get: { responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await expect(run({ input: 'openapi.json', output: 'src', db })).rejects.toThrow(
+      'src/db/schema.ts is a file of /db/schema',
+    )
+    expect(fs.existsSync('src')).toBe(false)
+
+    const conflict = { '/components': { get: { responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths: conflict }))
+    await expect(run({ input: 'openapi.json', output: 'src', db })).rejects.toThrow(
+      'src/components/index.ts is a file of /components',
+    )
+    expect(fs.existsSync('src')).toBe(false)
+  })
+
   it('writes the hooks of a library over the routes Void types', async () => {
     const written = await run({
       input: 'openapi.json',
