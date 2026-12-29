@@ -27,10 +27,13 @@ function makeStub(slots: readonly string[]) {
   return `async (${input}) => {\n  ${NOT_IMPLEMENTED}\n}`
 }
 
-/** Every stub a route can start with: one per set of slots. */
-export const STUBS: readonly string[] = Array.from({ length: 2 ** SLOTS.length }, (_, set) =>
-  makeStub(SLOTS.filter((_slot, index) => Math.floor(set / 2 ** index) % 2 === 1)),
-)
+/** Every stub a route can start with, by the slots it takes. */
+export const STUBS = Array.from({ length: 2 ** SLOTS.length }, (_, set) => {
+  const slots: readonly string[] = SLOTS.filter(
+    (_slot, index) => Math.floor(set / 2 ** index) % 2 === 1,
+  )
+  return { slots, stub: makeStub(slots) }
+})
 
 /** `application/json` and the `+json` types, with or without parameters. */
 const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu

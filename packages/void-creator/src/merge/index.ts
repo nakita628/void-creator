@@ -36,17 +36,47 @@ function toShape(node: unknown): unknown {
   )
 }
 
-const STUB_SHAPES = STUBS.map((stub) => toShape(parse(`(${stub})`).body))
+const STUB_SHAPES = STUBS.map(({ slots, stub }) => ({
+  slots,
+  shape: toShape(parse(`(${stub})`).body),
+}))
 
 /**
- * Whether a handler is a stub as void-creator writes it, in any formatting. One with a comment
- * in it is its user's.
+ * The slots a stub takes, as void-creator writes it in any formatting; `undefined` for a handler
+ * of the user's, which one with a comment in it is.
  */
-function isStub(handler: string) {
+function toStubSlots(handler: string) {
   const { body, comments } = parse(`(${handler})`)
-  if (comments.length > 0) return false
+  if (comments.length > 0) return undefined
   const shape = toShape(body)
-  return STUB_SHAPES.some((stub) => isDeepStrictEqual(shape, stub))
+  return STUB_SHAPES.find((stub) => isDeepStrictEqual(shape, stub.shape))?.slots
+}
+
+/** The slots `defineHandler.withValidator({...})` has validators for; none for `defineHandler`. */
+function toValidatorSlots(callee: Expression) {
+  const validators = callee.type === 'CallExpression' ? callee.arguments[0] : undefined
+  return validators?.type === 'ObjectExpression'
+    ? validators.properties.flatMap((property) =>
+        property.type === 'Property' && property.key.type === 'Identifier'
+          ? [property.key.name]
+          : [],
+      )
+    : []
+}
+
+/**
+ * Whether a handler is a stub to write again: it takes the input of the validators beside it, as
+ * it was written, or input the route no longer has. One its user took the unused input out of
+ * is left so.
+ */
+function isStale(handler: string, callee: Expression, route: GeneratedRoute) {
+  const slots = toStubSlots(handler)
+  if (slots === undefined) return false
+  const current = toStubSlots(route.stub) ?? []
+  return (
+    isDeepStrictEqual(slots, toValidatorSlots(callee)) ||
+    slots.some((slot) => !current.includes(slot))
+  )
 }
 
 /** The source of a new route file. */
@@ -99,8 +129,8 @@ function toRouteExports(statement: Statement) {
 /**
  * A route file written again from the document, keeping what its user wrote: the handler of
  * every route (with the middleware in front of it), the comments, and everything that is not a
- * route. The validators of a `defineHandler` are written from the document, and so is a handler
- * that is still a stub; a route that is new gets its stub at the end, and one the document no
+ * route. The validators of a `defineHandler` are written from the document, and so is a stub
+ * that takes the input of others; a route that is new gets its stub at the end, and one the document no
  * longer has is removed. A route exported in another form than `defineHandler(...)` is left as
  * it is. `components` names the modules whose imports void-creator writes.
  *
@@ -165,7 +195,8 @@ export function mergeRouteFile(
     const written =
       first === undefined || last === undefined ? undefined : existing.slice(first.start, last.end)
     // A stub takes the input of the validators it was written with, which may be others now.
-    const handler = written === undefined || isStub(written) ? route.stub : written
+    const handler =
+      written === undefined || isStale(written, exported.call.callee, route) ? route.stub : written
     // Only the call is written again: the types its user put on it and around it stay.
     const { start, end, typeArguments } = exported.call
     const types =

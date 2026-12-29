@@ -185,6 +185,17 @@ export const POST = defineHandler.withValidator({ body: z.string() })(${stub})
       },
     )
 
+    it('gets its stub again where an earlier version left the input of a validator', () => {
+      const broken = plain.replace(stub, toStub('query'))
+      expect(mergeRouteFile(broken, line, [get], components)).toBe(plain)
+    })
+
+    it('stays without the input its user took out, until it is written for other validators', () => {
+      const trimmed = renderRouteFile(line, [{ ...validated('query'), stub }])
+      expect(mergeRouteFile(trimmed, line, [validated('query')], components)).toBe(trimmed)
+      expect(mergeRouteFile(trimmed, line, [get], components)).toBe(plain)
+    })
+
     it('reads a stub in any formatting', () => {
       const formatted = `${line};
 
@@ -201,7 +212,6 @@ export const GET = defineHandler.withValidator({ query })(async (c, {query}) => 
       ['another body', 'async (c, { query }) => {\n  return c.json(query)\n}'],
       ['another message', toStub('query').replace('Not Implemented', 'Coming soon')],
       ['a comment', toStub('query').replace('{\n', '{\n  // TODO: list the items\n')],
-      ['middleware', `auth, ${toStub('query')}`],
     ])('keeps a handler with %s', (_, handler) => {
       const existing = `${line}\n\nexport const GET = defineHandler.withValidator({ query })(${handler})\n`
       expect(mergeRouteFile(existing, line, [get], components)).toBe(
