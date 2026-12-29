@@ -1,8 +1,8 @@
-import type { ComponentAdapter, Components, OpenAPI, ParamIn, Schema } from 'oas-truth'
+import type { ComponentAdapter, OpenAPI, ParamIn, Schema } from 'oas-truth'
 
 import { inlineReferences } from '../helper/references.js'
 import type { Method, RouteOperation } from '../helper/routes.js'
-import { resolveMedia, resolveRef } from '../helper/routes.js'
+import { resolveMedia } from '../helper/routes.js'
 import { isSameSchema } from '../helper/schemas.js'
 
 /** A handler of a route file: everything but the function, which is the user's to write. */
@@ -39,7 +39,7 @@ function makeParametersSchema(
   operation: RouteOperation,
   place: ParamIn,
   adapter: ComponentAdapter,
-  components: Components | undefined,
+  openapi: OpenAPI,
 ): Schema | undefined {
   const parameters = operation.parameters.filter((parameter) => parameter.in === place)
   if (parameters.length === 0) return undefined
@@ -52,8 +52,10 @@ function makeParametersSchema(
       parameters.map((parameter) => [
         parameter.name,
         inlineReferences(
-          parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {},
-          components?.schemas ?? {},
+          parameter.schema ??
+            resolveMedia(Object.values(parameter.content ?? {})[0], openapi)?.schema ??
+            {},
+          openapi.components?.schemas ?? {},
           (component) => adapter.toExpression(component, place) === adapter.toExpression(component),
         ),
       ]),
@@ -64,8 +66,7 @@ function makeParametersSchema(
 
 /** The JSON and the form media types of the request body, with their schemas. */
 function makeBodies(operation: RouteOperation, openapi: OpenAPI) {
-  const body = resolveRef(operation.operation.requestBody, openapi.components?.requestBodies)
-  return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) => {
+  return Object.entries(operation.body?.content ?? {}).flatMap(([mediaType, content]) => {
     const isJson = JSON_MEDIA_TYPE.test(mediaType)
     return isJson || FORM_MEDIA_TYPE.test(mediaType)
       ? [{ mediaType, isJson, schema: resolveMedia(content, openapi)?.schema }]
@@ -95,8 +96,8 @@ export function makeRoute(
   openapi: OpenAPI,
 ): GeneratedRoute {
   const schemas = {
-    params: makeParametersSchema(operation, 'path', adapter, openapi.components),
-    query: makeParametersSchema(operation, 'query', adapter, openapi.components),
+    params: makeParametersSchema(operation, 'path', adapter, openapi),
+    query: makeParametersSchema(operation, 'query', adapter, openapi),
     // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
     body: makeBodies(operation, openapi).find(({ isJson }) => isJson)?.schema,
   }

@@ -93,6 +93,14 @@ a kind to a file or a directory of its own, one file per component with `split: 
 A route file imports the components it uses, relatively, or through `pathAlias` (`'@/'`) for
 the ones under `src/`.
 
+In a document split over files, a file used more than once is read as if the document had what it
+says in each place. A schema used again is a component too, named after the place that has it in
+the bundled document: the one two bodies share is `PathsPetsPostRequestBodyContentApplicationJsonSchema`,
+from `POST /pets`. So is a part of a component that a `$ref` names
+(`#/components/schemas/Pet/properties/owner`). For a name of your own, put the schema in
+`components.schemas`. With Valibot, a property that is a component does not get the `default` of
+that component, so a property that shares a file has the `default` in the first place alone.
+
 ## Forms
 
 A body with only a form (`multipart/form-data` or `application/x-www-form-urlencoded`) has no
@@ -124,6 +132,9 @@ A path with other paths below it is the `index.ts` of its directory: `/pets` is
 `routes/pets/index.ts` once the document has `/pets/{petId}`. A literal `/pets/index` would be
 that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
 names both paths and the file they share.
+
+A path, a parameter, a request body or a schema that is a `$ref` back to itself says nothing to
+check, so void-creator stops before writing anything and names it.
 
 The `body` of `withValidator` is one schema, and Void checks JSON and forms against it whatever the
 Content-Type. A request body with two JSON media types (`application/json` and

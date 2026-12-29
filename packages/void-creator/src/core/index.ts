@@ -22,6 +22,7 @@ import { fmt } from '../format/index.js'
 import type { HookLibrary, HookOperation } from '../generator/hooks.js'
 import { findExportConflicts, makeHooks } from '../generator/hooks.js'
 import { findBodyConflict, makeRoute } from '../generator/route.js'
+import { findSchemaLoops, hoistSchemas } from '../helper/hoist.js'
 import { makeImports, rebaseImports, stripComments, toImportEntries } from '../helper/imports.js'
 import type { RouteFile } from '../helper/routes.js'
 import { collectRouteFiles } from '../helper/routes.js'
@@ -187,9 +188,21 @@ function findSharedOutputs(outputs: readonly Output[]) {
  */
 function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: VoidCreatorConfig) {
   return Effect.gen(function* () {
-    const openapi = yield* parseOpenAPI(input)
+    const openapi = hoistSchemas(yield* parseOpenAPI(input))
     const adapter = makeAdapter(config.schema ?? 'zod')
-    const { files, unsupported, collisions } = collectRouteFiles(openapi, config.basePath)
+    const { files, unsupported, collisions, unresolved } = collectRouteFiles(
+      openapi,
+      config.basePath,
+    )
+    const lost = [
+      ...unresolved.map(({ path: route, refs }) => `${route} (${refs.join(', ')})`),
+      ...findSchemaLoops(openapi),
+    ]
+    if (lost.length > 0) {
+      return yield* new GenerateError({
+        message: `A $ref of these leads to nothing, or back to itself, so nothing was written: ${lost.join('; ')}`,
+      })
+    }
     if (unsupported.length > 0) {
       return yield* new GenerateError({
         message: `Void reads one parameter per path segment, so there is no route file for: ${unsupported.join(', ')}`,

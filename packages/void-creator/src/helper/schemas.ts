@@ -32,22 +32,35 @@ const NAMED: ReadonlySet<string> = new Set([
   'mapping',
 ])
 
-/** What a local `$ref` (`#/components/schemas/Pet`) names in the document. */
-export function resolvePointer(ref: string, document: unknown): unknown {
+/** The percent-encoding of a part of a `$ref` decoded, or the part as it is when it is malformed. */
+function decode(text: string) {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+/** The keys that lead to what a local `$ref` names; `undefined` for any other `$ref`. */
+export function parsePointer(ref: string): readonly string[] | undefined {
   if (!ref.startsWith('#/')) return undefined
   return ref
     .slice(2)
     .split('/')
-    .map((token) => decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~'))
-    .reduce<unknown>(
-      (value, token) =>
-        Array.isArray(value)
-          ? value[Number(token)]
-          : isRecord(value) && Object.hasOwn(value, token)
-            ? value[token]
-            : undefined,
-      document,
-    )
+    .map((token) => decode(token).replaceAll('~1', '/').replaceAll('~0', '~'))
+}
+
+/** What a local `$ref` (`#/components/schemas/Pet`) names in the document. */
+export function resolvePointer(ref: string, document: unknown): unknown {
+  return parsePointer(ref)?.reduce<unknown>(
+    (value, token) =>
+      Array.isArray(value)
+        ? value[Number(token)]
+        : isRecord(value) && Object.hasOwn(value, token)
+          ? value[token]
+          : undefined,
+    document,
+  )
 }
 
 /** The keywords of a schema that check a value. */
@@ -57,10 +70,15 @@ function checksOf(schema: { readonly [k: string]: unknown }) {
 
 /**
  * The schema a `$ref` leads to, or the schema itself. A keyword beside the `$ref` checks the
- * value too, so only a `$ref` with none is the schema it names.
+ * value too, so only a `$ref` with none is the schema it names. An `allOf` of one is that one.
  */
 function follow(schema: unknown, document: unknown, followed: readonly string[] = []): unknown {
-  if (!isRecord(schema) || typeof schema.$ref !== 'string') return schema
+  if (!isRecord(schema)) return schema
+  const { allOf } = schema
+  if (Array.isArray(allOf) && allOf.length === 1 && checksOf(schema).length === 1) {
+    return follow(allOf[0], document, followed)
+  }
+  if (typeof schema.$ref !== 'string') return schema
   if (checksOf(schema).length > 1 || followed.includes(schema.$ref)) return schema
   const target = resolvePointer(schema.$ref, document)
   return target === undefined ? schema : follow(target, document, [...followed, schema.$ref])

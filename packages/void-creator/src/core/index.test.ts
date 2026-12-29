@@ -48,6 +48,28 @@ function writePost(content: object, components: object = SPEC.components) {
   fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
 }
 
+/** The document with `paths`, and the files beside it. */
+function writeSplit(paths: object, files: object, components: object = {}) {
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(name, JSON.stringify(content))
+  }
+  fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
+}
+
+/** The validators of each route file, on one line, after a run. */
+async function validatorsOf(...files: readonly string[]) {
+  await run({ input: 'openapi.json', format: { printWidth: 300 } })
+  return files.map((file) => {
+    const code = fs.readFileSync(`routes/${file}.ts`, 'utf8')
+    return [...code.matchAll(/withValidator\(\{ (.*) \}\)\(async/gu)].map(([, text]) => text)
+  })
+}
+
+/** An operation that takes a JSON body of `schema`. */
+function postJson(schema: object) {
+  return { requestBody: { content: { 'application/json': { schema } } }, responses: {} }
+}
+
 describe('voidCreator', () => {
   const input = 'openapi.json'
   const origin = process.cwd()
@@ -595,7 +617,191 @@ export const ListSchema = z.object({ index: IndexSchema.exactOptional() })
     fs.writeFileSync('pet.json', JSON.stringify(pet))
     const external = { schema: { $ref: './pet.json' } }
     writePost({ 'application/json': external, 'application/vnd.pet+json': external })
-    await expect(body()).resolves.toBe('z.object({ id: z.int() })')
+    await expect(body()).resolves.toBe('PathsPetsPostRequestBodyContentApplicationJsonSchema')
+  })
+
+  const id = { type: 'object', required: ['id'], properties: { id: { type: 'integer' } } }
+
+  it.each([
+    [
+      'the schema of a body',
+      postJson({ $ref: './file.json' }),
+      id,
+      'body: PathsAPostRequestBodyContentApplicationJsonSchema',
+    ],
+    [
+      'a parameter',
+      { parameters: [{ $ref: './file.json' }] },
+      { name: 'limit', in: 'query', required: true, schema: { type: 'string' } },
+      'query: z.object({ limit: z.string() })',
+    ],
+    [
+      'the content of a parameter',
+      {
+        parameters: [
+          {
+            name: 'filter',
+            in: 'query',
+            required: true,
+            content: { 'application/json': { $ref: './file.json' } },
+          },
+        ],
+      },
+      { schema: { type: 'string' } },
+      'query: z.object({ filter: z.string() })',
+    ],
+    [
+      'a parameter with a default',
+      { parameters: [{ name: 'sort', in: 'query', schema: { $ref: './file.json' } }] },
+      { type: 'string', default: 'asc' },
+      "query: z.object({ sort: z.string().default('asc').exactOptional() })",
+    ],
+    [
+      'a request body',
+      { requestBody: { $ref: './file.json' } },
+      { content: { 'application/json': { schema: id } } },
+      'body: z.object({ id: z.int() })',
+    ],
+  ])('reads %s from a file two paths use', async (_, operation, file, validators) => {
+    const item = { post: { ...operation, responses: {} } }
+    writeSplit({ '/a': item, '/b': item }, { 'file.json': file })
+    await expect(validatorsOf('a', 'b')).resolves.toStrictEqual([[validators], [validators]])
+  })
+
+  it('reads a path item from a file two paths use, with what is beside its $ref', async () => {
+    const body = 'body: z.object({ id: z.int() })'
+    writeSplit(
+      { '/a': { $ref: './item.json' }, '/b': { $ref: './item.json', put: postJson(id) } },
+      { 'item.json': { post: postJson(id) } },
+    )
+    await expect(validatorsOf('a', 'b')).resolves.toStrictEqual([[body], [body, body]])
+  })
+
+  it('declares what a component shares with a path, and a part of a component', async () => {
+    const owner = { $ref: './owner.json' }
+    const home = { type: 'object', properties: { door: { type: 'object', properties: { owner } } } }
+    writeSplit(
+      {
+        '/a': { post: postJson(owner) },
+        '/b': { post: postJson({ $ref: '#/components/schemas/Pet/properties/tag' }) },
+      },
+      { 'owner.json': id },
+      {
+        schemas: {
+          Pet: { type: 'object', properties: { tag: { type: 'string', default: 'none' }, home } },
+        },
+      },
+    )
+    await expect(validatorsOf('a', 'b')).resolves.toStrictEqual([
+      ['body: PathsAPostRequestBodyContentApplicationJsonSchema'],
+      ['body: ComponentsSchemasPetPropertiesTagSchema'],
+    ])
+    // The component keeps its own `tag`: a `$ref` there would lose the default with Valibot.
+    expect(fs.readFileSync('src/components/index.ts', 'utf8')).toBe(`import * as z from 'zod'
+
+export const PathsAPostRequestBodyContentApplicationJsonSchema = z.object({ id: z.int() })
+
+export type PathsAPostRequestBodyContentApplicationJson = z.infer<typeof PathsAPostRequestBodyContentApplicationJsonSchema>
+
+export const PetSchema = z.object({ tag: z.string().default('none').exactOptional(), home: z.object({ door: z.object({ owner: PathsAPostRequestBodyContentApplicationJsonSchema.exactOptional() }).exactOptional() }).exactOptional() })
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const ComponentsSchemasPetPropertiesTagSchema = z.string().default('none')
+
+export type ComponentsSchemasPetPropertiesTag = z.infer<typeof ComponentsSchemasPetPropertiesTagSchema>
+`)
+  })
+
+  it('declares the schema of a file that refers to itself', async () => {
+    const node = { type: 'object', properties: { next: { $ref: './node.json' } } }
+    writeSplit({ '/a': { post: postJson({ $ref: './node.json' }) } }, { 'node.json': node })
+    await expect(validatorsOf('a')).resolves.toStrictEqual([
+      ['body: PathsAPostRequestBodyContentApplicationJsonSchema'],
+    ])
+    const code = fs.readFileSync('src/components/index.ts', 'utf8')
+    expect(/z\.object\((.*)\)\n/u.exec(code)?.[1]).toBe(
+      '{ next: z.lazy(() => PathsAPostRequestBodyContentApplicationJsonSchema).exactOptional() }',
+    )
+  })
+
+  const loop = { $ref: './loop.json' }
+
+  it.each([
+    ['path item', loop, '#/paths/~1a'],
+    ['parameter', { get: { parameters: [loop], responses: {} } }, '#/paths/~1a/get/parameters/0'],
+    [
+      'request body',
+      { post: { requestBody: loop, responses: {} } },
+      '#/paths/~1a/post/requestBody',
+    ],
+    [
+      'media type of a body',
+      { post: { requestBody: { content: { 'application/json': loop } }, responses: {} } },
+      '#/paths/~1a/post/requestBody/content/application~1json',
+    ],
+    [
+      'media type of a parameter',
+      {
+        get: {
+          parameters: [{ name: 'q', in: 'query', content: { 'application/json': loop } }],
+          responses: {},
+        },
+      },
+      '#/paths/~1a/get/parameters/0/content/application~1json',
+    ],
+  ])('fails on a %s that is a $ref to itself, before anything is written', async (_, item, ref) => {
+    writeSplit({ '/a': item }, { 'loop.json': { $ref: './loop.json' } })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      `A $ref of these leads to nothing, or back to itself, so nothing was written: /a (${ref})`,
+    )
+    expect(fs.readdirSync('.')).toStrictEqual(['loop.json', 'openapi.json'])
+  })
+
+  it('fails on a schema that is a $ref to itself, before anything is written', async () => {
+    writeSplit({ '/a': { post: postJson(loop) } }, { 'loop.json': loop })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      'A $ref of these leads to nothing, or back to itself, so nothing was written: components.schemas.PathsAPostRequestBodyContentApplicationJson',
+    )
+    expect(fs.readdirSync('.')).toStrictEqual(['loop.json', 'openapi.json'])
+  })
+
+  it('reads the text of a parameter where its schema is used again', async () => {
+    // An `allOf` that is not one schema is read as text only where it is written.
+    const schema = { allOf: [2, 3].map((multipleOf) => ({ type: 'integer', multipleOf })) }
+    const routesOf = async (parameter: object) => {
+      const get = {
+        parameters: [{ name: 'n', in: 'query', required: true, schema: parameter }],
+        responses: {},
+      }
+      writeSplit({ '/a': { get }, '/b': { get } }, { 'n.json': schema })
+      await run({ input: 'openapi.json' })
+      return ['a', 'b'].map((file) => fs.readFileSync(`routes/${file}.ts`, 'utf8'))
+    }
+    const split = await routesOf({ $ref: './n.json' })
+    expect(split).toStrictEqual(await routesOf(schema))
+  })
+
+  it('takes two media types that share the members of a discriminator', async () => {
+    const [cat, dog] = ['cat', 'dog'].map((kind) => ({
+      type: 'object',
+      required: ['kind'],
+      properties: { kind: { const: kind } },
+    }))
+    const schema = {
+      oneOf: [{ $ref: './cat.json' }, { $ref: './dog.json' }],
+      discriminator: { propertyName: 'kind' },
+    }
+    const content = { 'application/json': { schema }, 'application/vnd.pet+json': { schema } }
+    writeSplit(
+      { '/a': { post: { requestBody: { content }, responses: {} } } },
+      { 'cat.json': cat, 'dog.json': dog },
+    )
+    await expect(validatorsOf('a')).resolves.toStrictEqual([
+      [
+        "body: z.discriminatedUnion('kind', [z.object({ kind: z.literal('cat') }), z.object({ kind: z.literal('dog') })])",
+      ],
+    ])
   })
 
   it.each(['multipart/form-data', 'Application/X-WWW-Form-Urlencoded; charset=utf-8'])(
