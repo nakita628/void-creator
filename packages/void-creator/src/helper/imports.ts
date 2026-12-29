@@ -53,10 +53,10 @@ export function toImportEntries(importLines: string) {
   })
 }
 
-/** Whether the code names an identifier: as a word of its own, and not as a property. */
+/** Whether the code names an identifier: as a word of its own, spread or not, and not a property. */
 export function isReferenced(name: string, code: string) {
   const escaped = name.replaceAll(/[$]/gu, '\\$&')
-  return new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`, 'u').test(code)
+  return new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${escaped}(?![\\w$])`, 'u').test(code)
 }
 
 function renderImport(entry: ImportEntry) {
@@ -96,9 +96,22 @@ function toImportedNames({ defaultName, namespace, named }: ImportEntry): readon
 }
 
 /**
+ * Whether two imports of one module that declare one name are the same thing: they import the
+ * same export, or neither renames what it imports. The `z` of `* as z`, `{ z }` and a default `z`
+ * is the library, and that of `{ coerce as z }` is not.
+ */
+function isSameImport(a: ImportedName, b: ImportedName) {
+  const [first = '', second = ''] = [a, b].map(({ imported }) => imported.replace(/^type /u, ''))
+  const own = new Set(['*', 'default', a.local])
+  return a.local === b.local && (first === second || (own.has(first) && own.has(second)))
+}
+
+/**
  * Import lines, a module at a time: every `required` entry, and of the `candidates` what the
- * code names. The modules of `required` come first, each in the order it is first seen. A name
- * two entries of a module declare is imported once, as the first of them imports it.
+ * code names. The modules of `required` come first, each in the order it is first seen. What
+ * two entries of a module import is imported once, as the first of them does. Two that give one
+ * name to different things both stay: the module then fails to load, where dropping one would
+ * hand its code the other.
  */
 export function makeImports(
   required: readonly ImportEntry[],
@@ -120,11 +133,10 @@ export function makeImports(
   const all = [...required, ...referenced]
   return [...new Set(all.map((entry) => entry.from))]
     .flatMap((from) => {
-      const names = new Map<string, ImportedName>()
-      for (const name of all.filter((entry) => entry.from === from).flatMap(toImportedNames)) {
-        if (!names.has(name.local)) names.set(name.local, name)
-      }
-      const kept = [...names.values()]
+      const names = all.filter((entry) => entry.from === from).flatMap(toImportedNames)
+      const kept = names.filter(
+        (name, index) => names.findIndex((other) => isSameImport(other, name)) === index,
+      )
       const defaults = kept.filter((name) => name.kind === 'default')
       const namespaces = kept.filter((name) => name.kind === 'namespace')
       const named = kept.filter((name) => name.kind === 'named')

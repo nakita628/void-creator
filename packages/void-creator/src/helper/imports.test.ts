@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { makeImports, rebaseImports, rebaseSpecifier, toImportEntries } from './imports.js'
+import {
+  isReferenced,
+  makeImports,
+  rebaseImports,
+  rebaseSpecifier,
+  toImportEntries,
+} from './imports.js'
 
 describe('makeImports', () => {
   it.each([
@@ -20,6 +26,16 @@ describe('makeImports', () => {
       "import * as z from 'zod'",
     ],
     [
+      'a value over a type of the same name',
+      "import { x } from 'm'\nimport { type x } from 'm'",
+      "import { x } from 'm'",
+    ],
+    [
+      'two different things of one name, for the clash to show',
+      "import * as z from 'zod'\nimport { x } from 'm'\nimport { coerce as z } from 'zod'\nimport { y as x } from 'm'",
+      "import * as z from 'zod'\nimport { coerce as z } from 'zod'\nimport { x, y as x } from 'm'",
+    ],
+    [
       'no name the code does not use',
       "import * as z from 'zod'\nimport * as unused from 'zod'",
       "import * as z from 'zod'",
@@ -27,6 +43,20 @@ describe('makeImports', () => {
   ])('keeps %s', (_, lines, expected) => {
     const code = '[z, local, a, b, ns, x, y]'
     expect(makeImports([], toImportEntries(lines), code)).toBe(expected)
+  })
+})
+
+describe('isReferenced', () => {
+  it.each([
+    ['z.string()', true],
+    ['({ ...z })', true],
+    ['call(...z)', true],
+    ['c.z', false],
+    ['c?.z', false],
+    ['zod', false],
+    ['$z', false],
+  ])('%s: %s', (code, expected) => {
+    expect(isReferenced('z', code)).toBe(expected)
   })
 })
 
