@@ -381,6 +381,57 @@ export type Title = v.InferOutput<typeof TitleSchema>
     expect(fs.existsSync('src')).toBe(false)
   })
 
+  it.each<readonly [string, Omit<VoidCreatorConfig, 'input'>, string]>([
+    [
+      'the hooks of two libraries',
+      { swr: { output: 'src/hooks.ts' }, 'tanstack-query': { output: './src/hooks.ts' } },
+      'swr and tanstack-query are one file, src/hooks.ts',
+    ],
+    [
+      'hooks and the components',
+      { swr: { output: 'src/components/index.ts' } },
+      'components and swr are one file, src/components/index.ts',
+    ],
+    [
+      'hooks and the db schema',
+      { db: { input: 'prisma/schema.prisma' }, swr: { output: 'db/schema.ts' } },
+      'swr and db are one file, db/schema.ts',
+    ],
+    [
+      'two kinds of components',
+      { components: { schemas: { output: 'src/a.ts' }, responses: { output: 'src/a.ts' } } },
+      'components.schemas and components.responses are one file, src/a.ts',
+    ],
+    [
+      'a kind of components and the schemas, which have no block',
+      { components: { responses: { output: 'src/components' } } },
+      'components.schemas and components.responses are one file, src/components/index.ts',
+    ],
+    [
+      'two kinds of components split into one directory',
+      {
+        components: {
+          schemas: { output: 'src/a', split: true },
+          responses: { output: 'src/a', split: true },
+        },
+      },
+      'components.schemas and components.responses are one file, src/a/index.ts',
+    ],
+    [
+      'a component and the index of its directory',
+      { components: { responses: { output: 'src/a', split: true } } },
+      'a component of components.responses is src/a/index.ts, which exports the others',
+    ],
+  ])('fails on %s in one file, before anything is written', async (_, config, line) => {
+    const responses = { Index: { description: 'OK' }, NewPet: { description: 'OK' } }
+    const components = { ...SPEC.components, responses }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, components }))
+    await expect(run({ input: 'openapi.json', ...config })).rejects.toThrow(
+      `Each output is written whole, so nothing was written: ${line}. Give each a file of its own.`,
+    )
+    expect(fs.readdirSync('.')).toStrictEqual(['openapi.json'])
+  })
+
   it('fails on hooks written to a route file', async () => {
     await expect(
       run({ input: 'openapi.json', swr: { output: './routes/health.ts' } }),
@@ -808,7 +859,12 @@ export function useImmutableGetHealth<TError = unknown>(options?: {
       ),
     )
     await expect(
-      run({ input: 'openapi.json', 'tanstack-query': query, 'vue-query': query, swr }),
+      run({
+        input: 'openapi.json',
+        'tanstack-query': query,
+        'vue-query': { output: 'src/vue.ts' },
+        swr,
+      }),
     ).rejects.toThrow(`${message}getGetFooIdInfiniteKey ${both}; ${queries}`)
     expect(fs.existsSync('src')).toBe(false)
     expect(fs.existsSync('routes')).toBe(false)
