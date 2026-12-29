@@ -14,9 +14,9 @@ export default defineConfig({
 A config names an `input`, a `db` block, or both. An option that is not listed here is an
 error, named by its path (`Invalid config: db.auth.tables.user: must be an exported name`).
 
-Everything but the route files is written whole on every run, so each output needs a file of its
-own. When two of them are one file, such as the hooks of two libraries, void-creator stops before
-writing anything and names the options and the file.
+The components, the hooks and the `db` schema are written whole on every run, so each needs a
+file of its own. When two of them are one file, void-creator stops before writing anything and
+names the options and the file.
 
 ## Routes
 
@@ -53,8 +53,8 @@ The kinds are `schemas`, `parameters`, `headers`, `securitySchemes`, `requestBod
 | `split`       | `boolean` | `true` writes a file per component into the directory, and an `index.ts` exporting them |
 | `exportTypes` | `boolean` | Also export the type of each component                                                  |
 
-With `split: true`, a component named `Index` is in `index2.ts`, since `index.ts` exports the
-others.
+With `split: true`, a component named `Index` is in `index2.ts`, or the next number that is free,
+since `index.ts` exports the others.
 
 ## Hooks
 

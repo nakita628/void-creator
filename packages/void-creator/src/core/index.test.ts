@@ -419,13 +419,6 @@ export type Title = v.InferOutput<typeof TitleSchema>
       },
       'components.schemas and components.responses are one file, src/a/index.ts',
     ],
-    [
-      'the diagram and the docs of the db schema, without a document',
-      {
-        db: { input: 'schema.prisma', er: { output: 'a/README.md' }, docs: { output: 'a' } },
-      },
-      'db.er and db.docs are one file, a/README.md',
-    ],
   ])('fails on %s in one file, before anything is written', async (_, config, line) => {
     const components = { ...SPEC.components, responses: { NewPet: { description: 'OK' } } }
     fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, components }))
@@ -447,9 +440,10 @@ export type Title = v.InferOutput<typeof TitleSchema>
     })
     const written = await run({
       input: 'openapi.json',
+      // A directory is the same one however it is written.
       components: {
-        schemas: { output: 'src/schemas', split: true },
-        responses: { output: 'src/responses', split: true },
+        schemas: { output: './src/schemas', split: true },
+        responses: { output: 'src/responses/', split: true },
       },
     })
     expect(written).toStrictEqual([

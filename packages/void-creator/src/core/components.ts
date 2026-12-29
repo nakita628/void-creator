@@ -25,7 +25,8 @@ function toFile(output: string) {
 function toTarget(target: ComponentsTarget): Target {
   const split = target.split ?? false
   return {
-    output: split ? target.output : toFile(target.output),
+    // `./src/schemas` and `src/schemas/` are the directory of the files that are joined to them.
+    output: split ? path.dirname(path.join(target.output, 'index.ts')) : toFile(target.output),
     split,
     exportTypes: target.exportTypes ?? false,
   }

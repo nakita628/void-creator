@@ -164,50 +164,21 @@ function writeHooks(
 /** A file that is written whole on every run, and the option of the config it is from. */
 type Output = { readonly option: string; readonly path: string }
 
-/** The files a config names besides the ones of the routes, with the ones of the components. */
-function makeOutputs(config: VoidCreatorConfig, components: readonly Output[]): readonly Output[] {
-  const { db } = config
-  const docs = db?.docs?.output
-  return [
-    ...components,
-    ...HOOK_LIBRARIES.flatMap((library) => {
-      const output = config[library]?.output
-      return output === undefined ? [] : [{ option: library, path: output }]
+/** The options that name one file, with the file. It would hold what is written last alone. */
+function findSharedOutputs(outputs: readonly Output[]) {
+  const files = new Map<string, readonly Output[]>()
+  for (const output of outputs) {
+    const file = path.resolve(output.path)
+    files.set(file, [...(files.get(file) ?? []), output])
+  }
+  // By the options, as two split kinds of one directory can share more than its `index.ts`.
+  const shared = new Map(
+    [...files.values()].flatMap((sharing) => {
+      const options = [...new Set(sharing.map(({ option }) => option))]
+      return options.length > 1 ? [[options.join(' and '), sharing[0]?.path] as const] : []
     }),
-    ...(db === undefined ? [] : [{ option: 'db', path: db.output ?? DEFAULT_DB_OUTPUT }]),
-    ...[db?.er?.output ?? []].flat().map((output) => ({ option: 'db.er', path: output })),
-    ...(docs === undefined
-      ? []
-      : ['README.md', 'er.svg'].map((name) => ({
-          option: 'db.docs',
-          path: path.join(docs, name),
-        }))),
-  ]
-}
-
-/** Fails when two options name one file, which would hold only the one that is written last. */
-function checkOutputs(outputs: readonly Output[]) {
-  return Effect.gen(function* () {
-    const files = new Map<string, readonly Output[]>()
-    for (const output of outputs) {
-      const file = path.resolve(output.path)
-      files.set(file, [...(files.get(file) ?? []), output])
-    }
-    // By the options, as two split kinds of one directory can share more than its `index.ts`.
-    const shared = new Map(
-      [...files.values()].flatMap((sharing) => {
-        const options = [...new Set(sharing.map(({ option }) => option))]
-        return options.length > 1 ? [[options.join(' and '), sharing[0]?.path] as const] : []
-      }),
-    )
-    if (shared.size > 0) {
-      const lines = [...shared].map(([options, file]) => `${options} are one file, ${file}`)
-      return yield* new GenerateError({
-        message: `Each output is written whole, so nothing was written: ${lines.join('; ')}. Give each a file of its own.`,
-      })
-    }
-    return undefined
-  })
+  )
+  return [...shared]
 }
 
 /**
@@ -250,11 +221,26 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
       })
     }
     const components = makeComponentFiles(openapi, config, adapter)
+    const outputs: readonly Output[] = [
+      ...components.files,
+      ...HOOK_LIBRARIES.flatMap((library) => {
+        const output = config[library]?.output
+        return output === undefined ? [] : [{ option: library, path: output }]
+      }),
+      ...(config.db === undefined
+        ? []
+        : [{ option: 'db', path: config.db.output ?? DEFAULT_DB_OUTPUT }]),
+    ]
+    const shared = findSharedOutputs(outputs)
+    if (shared.length > 0) {
+      const lines = shared.map(([options, file]) => `${options} are one file, ${file}`)
+      return yield* new GenerateError({
+        message: `Each output is written whole, so nothing was written: ${lines.join('; ')}. Give each a file of its own.`,
+      })
+    }
     // These files are written whole, so a route file of the same path would lose its handlers.
     // Under the other name of a route they would be read as the file it moved from.
-    const generated = new Set(
-      makeOutputs(config, components.files).map((output) => path.resolve(output.path)),
-    )
+    const generated = new Set(outputs.map((output) => path.resolve(output.path)))
     const overwritten = files.flatMap((routeFile) => {
       const file = [routeFile.file, routeFile.alternate]
         .filter((name) => name !== undefined)
@@ -357,7 +343,6 @@ export function voidCreator(config: VoidCreatorConfig) {
   return Effect.gen(function* () {
     // Both write files, so the routes are checked before either does.
     const plan = config.input === undefined ? undefined : yield* planRoutes(config.input, config)
-    yield* checkOutputs(makeOutputs(config, plan?.components.files ?? []))
     const schema = config.db === undefined ? [] : yield* writeDbSchema(config.db, config)
     const routes = plan === undefined ? [] : yield* writeRoutes(plan, config)
     return [...schema, ...routes]
