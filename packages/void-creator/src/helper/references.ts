@@ -11,7 +11,7 @@ type Schemas = { readonly [k: string]: Schema }
 type IsKept = (component: Schema) => boolean
 
 /** The keywords whose value is a schema, or a list of them. */
-const SUBSCHEMAS: ReadonlySet<string> = new Set([
+export const SUBSCHEMAS: ReadonlySet<string> = new Set([
   'items',
   'prefixItems',
   'unevaluatedItems',
@@ -29,7 +29,7 @@ const SUBSCHEMAS: ReadonlySet<string> = new Set([
 ])
 
 /** The keywords whose value has a schema under each name. */
-const NAMED_SUBSCHEMAS: ReadonlySet<string> = new Set([
+export const NAMED_SUBSCHEMAS: ReadonlySet<string> = new Set([
   'properties',
   'patternProperties',
   'dependentSchemas',
@@ -66,7 +66,7 @@ function isAnnotation(key: string) {
   return ANNOTATIONS.has(key) || key === 'default' || key.startsWith('x-')
 }
 
-function mapValues(record: object, map: (value: unknown, key: string) => unknown) {
+export function mapValues(record: object, map: (value: unknown, key: string) => unknown) {
   return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value, key)]))
 }
 

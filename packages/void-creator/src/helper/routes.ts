@@ -1,5 +1,13 @@
-import type { Media, OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
-import { isRecord, schemaRefToName } from 'oas-truth'
+import type {
+  Media,
+  OpenAPI,
+  Operation,
+  Parameter,
+  PathItem,
+  Reference,
+  RequestBody,
+} from 'oas-truth'
+import { isRecord } from 'oas-truth'
 
 import { resolvePointer } from './schemas.js'
 
@@ -25,6 +33,8 @@ export type RouteOperation = {
   readonly operation: Operation
   /** Path Item parameters, then the operation's own, which replace one of the same name and place. */
   readonly parameters: readonly Parameter[]
+  /** The request body, through its `$ref`. */
+  readonly body: RequestBody | undefined
 }
 
 export type RouteFile = {
@@ -44,46 +54,66 @@ export type RouteCollision = {
   readonly paths: readonly string[]
 }
 
-function isInline<T extends object>(value: T | Reference): value is T {
-  return !('$ref' in value && typeof value.$ref === 'string')
+// What the document may have in a place. It is parsed, not validated, so anything may be there.
+function isParameter(value: unknown): value is Parameter | Reference {
+  return isRecord(value)
 }
 
-/** Follows a local `$ref` into its Components map (`undefined` when it does not resolve). */
-export function resolveRef<T extends object>(
-  value: T | Reference | undefined,
-  map: { readonly [k: string]: T | Reference } | undefined,
-): T | undefined {
-  if (value === undefined) return undefined
-  if (isInline(value)) return value
-  const target = value.$ref === undefined ? undefined : map?.[schemaRefToName(value.$ref)]
-  return target !== undefined && isInline(target) ? target : undefined
+function isBody(value: unknown): value is RequestBody | Reference {
+  return isRecord(value)
 }
 
-/** What `content` holds under a media type: `null` when the document leaves it empty. */
 function isMedia(value: unknown): value is Media | Reference {
   return isRecord(value)
 }
 
+function isPathItem(value: unknown): value is PathItem | Reference {
+  return isRecord(value)
+}
+
+function isInline<T extends object>(value: T | Reference): value is T {
+  return !('$ref' in value && typeof value.$ref === 'string')
+}
+
 /**
- * The media type a body has, through its `$ref` (`undefined` when there is none). That may lead
- * anywhere in the document: the second use of an external file is bundled as one to the first.
+ * An object of the document through its `$ref` (`undefined` when that leads to none, or back to
+ * itself). It may lead anywhere in the document: the second use of an external file is bundled
+ * as one to the first.
  */
-export function resolveMedia(
+function resolveReference<T extends object>(
   value: unknown,
+  isKind: (candidate: unknown) => candidate is T | Reference,
   openapi: OpenAPI,
   followed: readonly string[] = [],
-): Media | undefined {
-  if (!isMedia(value)) return undefined
+): T | undefined {
+  if (!isKind(value)) return undefined
   if (isInline(value)) return value
   const { $ref: ref } = value
   return ref === undefined || followed.includes(ref)
     ? undefined
-    : resolveMedia(resolvePointer(ref, openapi), openapi, [...followed, ref])
+    : resolveReference(resolvePointer(ref, openapi), isKind, openapi, [...followed, ref])
 }
 
-/** What `paths` holds under a path. The document is parsed, not validated: anything may be there. */
-function isPathItem(value: unknown): value is PathItem | Reference {
-  return isRecord(value)
+/** The media type a body or a parameter has, through its `$ref` (`undefined` when there is none). */
+export function resolveMedia(value: unknown, openapi: OpenAPI) {
+  return resolveReference(value, isMedia, openapi)
+}
+
+/**
+ * A Path Item through its `$ref`, with what is beside the `$ref`, which goes before what that
+ * leads to: a file is bundled so where it is used first. `undefined` as for `resolveReference`.
+ */
+function resolvePathItem(
+  value: unknown,
+  openapi: OpenAPI,
+  followed: readonly string[] = [],
+): PathItem | undefined {
+  if (!isPathItem(value)) return undefined
+  if (isInline(value)) return value
+  const { $ref: ref, ...own } = value
+  if (ref === undefined || followed.includes(ref)) return undefined
+  const target = resolvePathItem(resolvePointer(ref, openapi), openapi, [...followed, ref])
+  return target === undefined ? undefined : { ...target, ...own }
 }
 
 const PARAMETER = /\{([^}]+)\}/gu
@@ -104,14 +134,13 @@ function segmentsOf(path: string) {
 }
 
 function makeOperations(path: string, pathItem: PathItem, openapi: OpenAPI) {
-  const parameters = openapi.components?.parameters
   const shared = pathItem.parameters ?? []
   return HTTP_METHODS.flatMap(([key, method]): readonly RouteOperation[] => {
     const operation = pathItem[key]
     if (operation === undefined) return []
     const merged = new Map(
       [...shared, ...(operation.parameters ?? [])].flatMap((parameter) => {
-        const resolved = resolveRef(parameter, parameters)
+        const resolved = resolveReference(parameter, isParameter, openapi)
         return resolved === undefined
           ? []
           : [[`${resolved.in}:${resolved.name}`, resolved] as const]
@@ -123,9 +152,33 @@ function makeOperations(path: string, pathItem: PathItem, openapi: OpenAPI) {
         path,
         operation,
         parameters: [...merged.values()],
+        body: resolveReference(operation.requestBody, isBody, openapi),
       },
     ]
   })
+}
+
+/** The `$ref` of an object of the document that `resolved` says leads to none. */
+function findUnresolved(value: unknown, resolved: object | undefined) {
+  return resolved === undefined && isRecord(value) && typeof value.$ref === 'string'
+    ? [value.$ref]
+    : []
+}
+
+/** The `$ref`s of a path a route is read through that lead to nothing, or back to themselves. */
+function findUnresolvedReferences(raw: unknown, pathItem: PathItem | undefined, openapi: OpenAPI) {
+  const operations = HTTP_METHODS.flatMap(([key]) => pathItem?.[key] ?? [])
+  const parameters = [pathItem, ...operations].flatMap((holder) => holder?.parameters ?? [])
+  const bodies = operations.map((operation) => operation.requestBody)
+  const media = bodies.flatMap((body) =>
+    Object.values(resolveReference(body, isBody, openapi)?.content ?? {}),
+  )
+  return [
+    ...findUnresolved(raw, pathItem),
+    ...[...parameters, ...bodies, ...media].flatMap((value) =>
+      findUnresolved(value, resolveReference(value, isRecord, openapi)),
+    ),
+  ]
 }
 
 /**
@@ -135,14 +188,22 @@ function makeOperations(path: string, pathItem: PathItem, openapi: OpenAPI) {
  *
  * `unsupported` lists the paths Void has no file for, and `collisions` the paths that are the
  * same file as another: a path and the literal `/index` below it, or two spellings of one path
- * (`/pets`, `/pets/`).
+ * (`/pets`, `/pets/`). `unresolved` lists the paths with a `$ref` that leads to nothing or back to
+ * itself, and those `$ref`s: read as if it were not there, a route would lose what it checks.
  */
 export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined) {
   const paths = openapi.paths ?? {}
   const base = basePath === undefined ? [] : segmentsOf(basePath)
-  const entries = Object.entries(paths).flatMap(([path, raw]: readonly [string, unknown]) => {
-    if (!path.startsWith('/') || !isPathItem(raw)) return []
-    const pathItem = resolveRef(raw, openapi.components?.pathItems)
+  const pathItems = Object.entries(paths).flatMap(([path, raw]: readonly [string, unknown]) =>
+    path.startsWith('/') && isPathItem(raw)
+      ? [{ path, raw, pathItem: resolvePathItem(raw, openapi) }]
+      : [],
+  )
+  const unresolved = pathItems.flatMap(({ path, raw, pathItem }) => {
+    const refs = [...new Set(findUnresolvedReferences(raw, pathItem, openapi))]
+    return refs.length === 0 ? [] : [{ path, refs }]
+  })
+  const entries = pathItems.flatMap(({ path, pathItem }) => {
     if (pathItem === undefined) return []
     const operations = makeOperations(path, pathItem, openapi)
     if (operations.length === 0) return []
@@ -189,5 +250,5 @@ export function collectRouteFiles(openapi: OpenAPI, basePath: string | undefined
       return shared.length > 1 ? [{ file, paths: shared.map(({ path }) => path) }] : []
     },
   )
-  return { files, unsupported, collisions }
+  return { files, unsupported, collisions, unresolved }
 }
