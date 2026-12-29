@@ -1,5 +1,7 @@
-import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
+import type { Media, OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
 import { isRecord, schemaRefToName } from 'oas-truth'
+
+import { resolvePointer } from './schemas.js'
 
 /**
  * The methods a route file exports a handler for, in the order they are written. `head` is
@@ -55,6 +57,28 @@ export function resolveRef<T extends object>(
   if (isInline(value)) return value
   const target = value.$ref === undefined ? undefined : map?.[schemaRefToName(value.$ref)]
   return target !== undefined && isInline(target) ? target : undefined
+}
+
+/** What `content` holds under a media type: `null` when the document leaves it empty. */
+function isMedia(value: unknown): value is Media | Reference {
+  return isRecord(value)
+}
+
+/**
+ * The media type a body has, through its `$ref` (`undefined` when there is none). That may lead
+ * anywhere in the document: the second use of an external file is bundled as one to the first.
+ */
+export function resolveMedia(
+  value: unknown,
+  openapi: OpenAPI,
+  followed: readonly string[] = [],
+): Media | undefined {
+  if (!isMedia(value)) return undefined
+  if (isInline(value)) return value
+  const { $ref: ref } = value
+  return ref === undefined || followed.includes(ref)
+    ? undefined
+    : resolveMedia(resolvePointer(ref, openapi), openapi, [...followed, ref])
 }
 
 /** What `paths` holds under a path. The document is parsed, not validated: anything may be there. */

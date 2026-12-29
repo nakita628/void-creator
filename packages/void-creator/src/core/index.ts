@@ -63,9 +63,7 @@ function writeRouteFile(
       routeFile.alternate === undefined
         ? undefined
         : path.join(layout.routesDir, `${routeFile.alternate}.ts`)
-    const routes = routeFile.operations.map((operation) =>
-      makeRoute(operation, adapter, openapi.components),
-    )
+    const routes = routeFile.operations.map((operation) => makeRoute(operation, adapter, openapi))
     const heads = routes.map((route) => route.head).join('\n')
     const relativeFrom = toSpecifier(output, layout.schemas.module)
     const aliasFrom =
@@ -143,7 +141,7 @@ function makeHookOperations(
       path: operation.path,
       pattern: `/${routeFile.file}`.replace(/\/index$/u, '').replace(/^$/u, '/'),
       method: operation.method,
-      hasInput: makeRoute(operation, adapter, openapi.components).hasInput,
+      hasInput: makeRoute(operation, adapter, openapi).hasInput,
       paginated: operation.operation['x-pagination'] === true,
     })),
   )
@@ -199,7 +197,7 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
     )
     if (ambiguous.length > 0) {
       return yield* new GenerateError({
-        message: `Void checks a JSON body against one schema, whatever its Content-Type, so nothing was written. The JSON media types of these request bodies have different schemas: ${ambiguous.join('; ')}`,
+        message: `Void checks JSON and forms against one schema, whatever the Content-Type, so nothing was written. The media types of these request bodies have different schemas: ${ambiguous.join('; ')}. Give them one schema, or a path each.`,
       })
     }
     // These files are written whole, so a route file of the same path would lose its handlers.
