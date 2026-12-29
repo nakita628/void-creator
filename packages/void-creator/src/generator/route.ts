@@ -24,6 +24,10 @@ const NOT_IMPLEMENTED = "return c.json({ message: 'Not Implemented' }, 501)"
 /** `application/json` and the `+json` types, with or without parameters. */
 const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu
 
+/** The media types of a form, which Void reads into the `body` slot as well. */
+const FORM_MEDIA_TYPE =
+  /^\s*(?:multipart\/form-data|application\/x-www-form-urlencoded)\s*(?:;|$)/iu
+
 /**
  * An object schema of the parameters of one place, or `undefined` when there are none.
  *
@@ -58,26 +62,30 @@ function makeParametersSchema(
   }
 }
 
-/** The JSON media types of the request body, with their schemas. */
-function makeJsonBodies(operation: RouteOperation, components: Components | undefined) {
+/** The JSON and the form media types of the request body, with their schemas. */
+function makeBodies(operation: RouteOperation, components: Components | undefined) {
   const body = resolveRef(operation.operation.requestBody, components?.requestBodies)
-  return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) =>
-    JSON_MEDIA_TYPE.test(mediaType)
-      ? [{ mediaType, schema: resolveRef(content, components?.mediaTypes)?.schema }]
-      : [],
-  )
+  return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) => {
+    const isJson = JSON_MEDIA_TYPE.test(mediaType)
+    return isJson || FORM_MEDIA_TYPE.test(mediaType)
+      ? [{ mediaType, isJson, schema: resolveRef(content, components?.mediaTypes)?.schema }]
+      : []
+  })
 }
 
 /**
- * The JSON media types of a request body that do not all have one schema; empty when they do.
- * The `body` slot is one schema for every Content-Type, so it would check the requests of one
- * media type against the schema of another.
+ * The media types of a request body that do not all have one schema; empty when they do. The
+ * `body` slot is one schema for every Content-Type, so it would check the requests of one media
+ * type against the schema of another. It is the schema of the JSON: a form beside JSON that has
+ * none, or a form alone, is checked by nothing, and the handler reads it.
  */
 export function findBodyConflict(operation: RouteOperation, openapi: OpenAPI): readonly string[] {
-  const bodies = makeJsonBodies(operation, openapi.components)
-  return bodies.every(({ schema }) => isSameSchema(schema, bodies[0]?.schema, openapi))
+  const bodies = makeBodies(operation, openapi.components)
+  const hasSlot = bodies.some(({ isJson, schema }) => isJson && schema !== undefined)
+  const checked = bodies.filter(({ isJson }) => isJson || hasSlot)
+  return checked.every(({ schema }) => isSameSchema(schema, checked[0]?.schema, openapi))
     ? []
-    : bodies.map(({ mediaType }) => mediaType)
+    : checked.map(({ mediaType }) => mediaType)
 }
 
 /** One operation as a handler of its route file. */
@@ -90,7 +98,7 @@ export function makeRoute(
     params: makeParametersSchema(operation, 'path', adapter, components),
     query: makeParametersSchema(operation, 'query', adapter, components),
     // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
-    body: makeJsonBodies(operation, components)[0]?.schema,
+    body: makeBodies(operation, components).find(({ isJson }) => isJson)?.schema,
   }
   const places = { params: 'path', query: 'query', body: undefined } as const
   const slots = SLOTS.flatMap((slot) => {

@@ -93,6 +93,25 @@ a kind to a file or a directory of its own, one file per component with `split: 
 A route file imports the components it uses, relatively, or through `pathAlias` (`'@/'`) for
 the ones under `src/`.
 
+## Forms
+
+A body with only a form (`multipart/form-data` or `application/x-www-form-urlencoded`) has no
+`body` validator. Read it in the handler:
+
+```ts
+export const POST = defineHandler(async (c) => {
+  const { name, photoUrls } = await c.req.parseBody({ all: true })
+  return c.json({ name, photoUrls }, 201)
+})
+```
+
+For a `body` validator, Void reads a form without `all`, which keeps the last value of a field
+sent more than once: of `photoUrls=a&photoUrls=b`, the handler would get `b` alone.
+
+A form beside a JSON body of the same schema is checked by the validator of the JSON. That one
+does not read text as another type, so it answers 400 to a form with a number, a boolean or a
+repeated field for an array. With another schema beside the JSON, void-creator stops, as below.
+
 ## What has no route file
 
 Void reads one parameter per path segment. A path that puts two in one segment has no route
@@ -103,10 +122,12 @@ A path with other paths below it is the `index.ts` of its directory: `/pets` is
 that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
 names both paths and the file they share.
 
-The `body` of `withValidator` is one schema, and Void checks a JSON body against it whatever the
+The `body` of `withValidator` is one schema, and Void checks JSON and forms against it whatever the
 Content-Type. A request body with two JSON media types (`application/json` and
-`application/vnd.pet+json`) has to give them the same schema. When they differ, void-creator stops
-before writing anything and names the operation and the media types.
+`application/vnd.pet+json`), or with a form beside JSON, has to give them the same schema. When
+they differ, void-creator stops before writing anything and names the operation and the media
+types. Give them one schema, or a path each. Void reads a body of any other type as JSON, so a
+route with a `body` validator answers 400 to XML.
 
 The components, the hooks and the `db` schema are written whole on every run, so none can be a
 file of a route.

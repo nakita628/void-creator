@@ -199,7 +199,7 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
     )
     if (ambiguous.length > 0) {
       return yield* new GenerateError({
-        message: `Void checks a JSON body against one schema, whatever its Content-Type, so nothing was written. The JSON media types of these request bodies have different schemas: ${ambiguous.join('; ')}`,
+        message: `Void checks JSON and forms against one schema, whatever the Content-Type, so nothing was written. The media types of these request bodies have different schemas: ${ambiguous.join('; ')}. Give them one schema, or a path each.`,
       })
     }
     // These files are written whole, so a route file of the same path would lose its handlers.

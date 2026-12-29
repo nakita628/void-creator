@@ -443,7 +443,7 @@ export type Title = v.InferOutput<typeof TitleSchema>
     const vendor = { 'application/vnd.pet+json': { schema: named } }
     writePost({ ...json, ...vendor })
     await expect(run({ input: 'openapi.json' })).rejects.toThrow(
-      'Void checks a JSON body against one schema, whatever its Content-Type, so nothing was written. The JSON media types of these request bodies have different schemas: POST /pets (application/json, application/vnd.pet+json)',
+      'Void checks JSON and forms against one schema, whatever the Content-Type, so nothing was written. The media types of these request bodies have different schemas: POST /pets (application/json, application/vnd.pet+json). Give them one schema, or a path each.',
     )
     writePost({ ...vendor, ...json })
     await expect(run({ input: 'openapi.json' })).rejects.toThrow(
@@ -510,6 +510,49 @@ export type Title = v.InferOutput<typeof TitleSchema>
     writePost({ 'application/json': external, 'application/vnd.pet+json': external })
     await expect(body()).resolves.toBe('z.object({ id: z.int() })')
   })
+
+  it.each(['multipart/form-data', 'application/x-www-form-urlencoded; charset=utf-8'])(
+    'fails on a JSON body of another schema than the %s beside it, in either order',
+    async (mediaType) => {
+      const json = { schema: { type: 'object', properties: { id: { type: 'integer' } } } }
+      const form = { schema: { type: 'object', properties: { title: { type: 'string' } } } }
+      writePost({ 'application/json': json, [mediaType]: form })
+      await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+        `The media types of these request bodies have different schemas: POST /pets (application/json, ${mediaType}). Give`,
+      )
+      // Void reads neither JSON nor a form from the XML, so it is not named.
+      writePost({ [mediaType]: form, 'application/xml': form, 'application/json': json })
+      await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+        `POST /pets (${mediaType}, application/json). Give`,
+      )
+      writePost({ 'application/json': json, [mediaType]: {} })
+      await expect(run({ input: 'openapi.json' })).rejects.toThrow('POST /pets')
+      writePost({ 'application/json': {}, 'application/hal+json': json, [mediaType]: json })
+      await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+        `POST /pets (application/json, application/hal+json, ${mediaType}). Give`,
+      )
+      expect(fs.existsSync('src')).toBe(false)
+      expect(fs.existsSync('routes')).toBe(false)
+
+      const headOf = async (content: object) => {
+        writePost(content)
+        await run({ input: 'openapi.json' })
+        return /export const POST = (.*)\(async/u.exec(
+          fs.readFileSync('routes/pets.ts', 'utf8'),
+        )?.[1]
+      }
+      const pet = { schema: { $ref: '#/components/schemas/NewPet' } }
+      const inline = { schema: SPEC.components.schemas.NewPet }
+      await expect(headOf({ [mediaType]: inline, 'application/json': pet })).resolves.toBe(
+        'defineHandler.withValidator({ body: NewPetSchema })',
+      )
+      // Without a schema of the JSON there is no validator, and the handler reads the form.
+      await expect(headOf({ 'application/json': {}, [mediaType]: form })).resolves.toBe(
+        'defineHandler',
+      )
+      await expect(headOf({ [mediaType]: form })).resolves.toBe('defineHandler')
+    },
+  )
 
   it('checks the routes before the db schema is written, and against its file', async () => {
     fs.mkdirSync('prisma')
