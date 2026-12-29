@@ -34,17 +34,6 @@ function makeDocument(body: object, schemas: object) {
 
 const pet = { type: 'object', properties: { id: { type: 'integer' } } }
 
-/** A member of a discriminator, told by its `kind`. */
-const cat = { type: 'object', properties: { kind: { const: 'cat' } } }
-
-/** A member of a discriminator, with a property that is what `ref` leads to. */
-function withFriend(ref: string) {
-  return {
-    type: 'object',
-    properties: { kind: { const: 'cat' }, friend: { $ref: ref } },
-  }
-}
-
 describe('hoistSchemas', () => {
   it('leaves a document whose $refs are to components', () => {
     const openapi = makeDocument({ $ref: '#/components/schemas/a~1b' }, { 'a/b': pet })
@@ -108,60 +97,29 @@ describe('hoistSchemas', () => {
     })
   })
 
-  const oneOf = [{ $ref: BODY }, { $ref: '#/components/schemas/Dog' }]
-  const dog = oneOf[1]
-  const discriminator = { propertyName: 'kind' }
-
-  it('writes a member of a discriminator in place, unless the mapping names it', () => {
-    const mapping = { cat: BODY, dog: '#/components/schemas/Dog' }
-    const { components } = hoist(
-      makeDocument(cat, {
-        Dog: pet,
-        Mapped: { oneOf, discriminator: { ...discriminator, mapping } },
-        Unmapped: { oneOf, discriminator },
-      }),
-    )
-    const ref = `#/components/schemas/${NAME}`
-    expect(components?.schemas).toStrictEqual({
-      Dog: pet,
-      Mapped: {
-        oneOf: [{ $ref: ref }, dog],
-        discriminator: { ...discriminator, mapping: { ...mapping, cat: ref } },
-      },
-      Unmapped: { oneOf: [cat, dog], discriminator },
-      [NAME]: cat,
-    })
-  })
-
-  it('leaves out a discriminator that tells no member apart', () => {
+  it('writes no bare $ref to a member of a discriminator that its mapping does not name', () => {
+    const dog = { $ref: '#/components/schemas/Dog' }
+    const oneOf = [{ $ref: BODY }, dog]
+    const discriminator = { propertyName: 'kind' }
+    const mapping = { cat: BODY, dog: dog.$ref }
     const { components } = hoist(
       makeDocument(pet, {
         Dog: pet,
-        Shared: { oneOf, discriminator },
-        Inline: { oneOf: [pet, dog], discriminator },
-        Component: { oneOf: [dog], discriminator },
+        Mapped: { oneOf, discriminator: { ...discriminator, mapping } },
+        Unmapped: { oneOf: [...oneOf, pet], discriminator },
+        Plain: { oneOf },
       }),
     )
+    const cat = { $ref: `#/components/schemas/${NAME}` }
     expect(components?.schemas).toStrictEqual({
       Dog: pet,
-      Shared: { oneOf: [{ $ref: `#/components/schemas/${NAME}` }, dog] },
-      Inline: { oneOf: [pet, dog] },
-      Component: { oneOf: [dog], discriminator },
+      Mapped: {
+        oneOf: [cat, dog],
+        discriminator: { ...discriminator, mapping: { ...mapping, cat: cat.$ref } },
+      },
+      Unmapped: { oneOf: [{ allOf: [cat] }, dog, pet], discriminator },
+      Plain: { oneOf: [cat, dog] },
       [NAME]: pet,
-    })
-  })
-
-  it('writes a member that leads back to the discriminator once', () => {
-    const { components } = hoist(
-      makeDocument(withFriend('#/components/schemas/Dogs/items'), {
-        Dogs: { type: 'array', items: { oneOf: [{ $ref: BODY }], discriminator } },
-      }),
-    )
-    const items = 'ComponentsSchemasDogsItems'
-    const written = { oneOf: [withFriend(`#/components/schemas/${items}`)], discriminator }
-    expect(components?.schemas).toStrictEqual({
-      Dogs: { type: 'array', items: written },
-      [items]: written,
     })
   })
 

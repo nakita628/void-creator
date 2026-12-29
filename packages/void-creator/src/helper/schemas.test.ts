@@ -43,6 +43,7 @@ describe('isSameSchema', () => {
       { ...pet, dependentRequired: { name: ['id'], id: ['tag', 'name'] } },
     ],
     ['what describes a schema', { ...pet, readOnly: true, xml: { name: 'pet' } }, pet],
+    ['an allOf of one', { allOf: [ref('Alias')], title: 'Pet' }, pet],
     ['a schema that holds itself', ref('Node'), ref('Twin')],
     ['a reference to itself', ref('Loop'), ref('Loop')],
   ])('is true but for %s', (_, a, b) => {
@@ -53,6 +54,7 @@ describe('isSameSchema', () => {
   it.each([
     ['a keyword', { ...pet, required: ['id'] }, pet],
     ['a keyword beside a reference', { ...ref('Pet'), required: ['id'] }, ref('Pet')],
+    ['a keyword beside an allOf of one', { allOf: [ref('Pet')], minProperties: 3 }, pet],
     [
       'a name in a list of dependentRequired',
       { ...pet, dependentRequired: { id: ['name'] } },

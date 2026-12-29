@@ -70,10 +70,15 @@ function checksOf(schema: { readonly [k: string]: unknown }) {
 
 /**
  * The schema a `$ref` leads to, or the schema itself. A keyword beside the `$ref` checks the
- * value too, so only a `$ref` with none is the schema it names.
+ * value too, so only a `$ref` with none is the schema it names. An `allOf` of one is that one.
  */
 function follow(schema: unknown, document: unknown, followed: readonly string[] = []): unknown {
-  if (!isRecord(schema) || typeof schema.$ref !== 'string') return schema
+  if (!isRecord(schema)) return schema
+  const { allOf } = schema
+  if (Array.isArray(allOf) && allOf.length === 1 && checksOf(schema).length === 1) {
+    return follow(allOf[0], document, followed)
+  }
+  if (typeof schema.$ref !== 'string') return schema
   if (checksOf(schema).length > 1 || followed.includes(schema.$ref)) return schema
   const target = resolvePointer(schema.$ref, document)
   return target === undefined ? schema : follow(target, document, [...followed, schema.$ref])
