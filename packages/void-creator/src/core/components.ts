@@ -66,6 +66,19 @@ type ComponentFile = {
 }
 
 /**
+ * The entries with a file name each in a split target. `index.ts` is the module that exports
+ * them, so the component `Index` is in `index2.ts`, or the next that no component has.
+ */
+function besideIndex<T extends { readonly fileName: string }>(entries: readonly T[]) {
+  const taken = new Set(entries.map((entry) => entry.fileName))
+  const free = (count: number): string =>
+    taken.has(`index${String(count)}`) ? free(count + 1) : `index${String(count)}`
+  return entries.map((entry) =>
+    entry.fileName === 'index' ? { ...entry, fileName: free(2) } : entry,
+  )
+}
+
+/**
  * A split target gets one file per entry plus an `index.ts` that exports them all; otherwise
  * the entries share the target file. `module` turns the code of an entry into a module.
  */
@@ -119,10 +132,12 @@ export function makeComponentFiles(
         exportTypes: true,
       }
     : toTarget(config.components?.schemas ?? { output: DEFAULT_OUTPUT })
-  const declarations = makeSchemaDeclarations(components.schemas ?? {}, adapter, {
-    exportTypes: schemasTarget.exportTypes,
-    typeAlias: 'key',
-  })
+  const declarations = besideIndex(
+    makeSchemaDeclarations(components.schemas ?? {}, adapter, {
+      exportTypes: schemasTarget.exportTypes,
+      typeAlias: 'key',
+    }),
+  )
   const schemaNames = declarations.map((declaration) => declaration.varName)
   const libraryLines = (code: string) => [
     ...declarations.map((declaration) => declaration.importLine),
@@ -182,7 +197,7 @@ export function makeComponentFiles(
     return placeEntries(
       kind,
       target,
-      makeComponentCode(kind, components, adapter, { ...target, readonly: false }),
+      besideIndex(makeComponentCode(kind, components, adapter, { ...target, readonly: false })),
       (code, file) => withImports(code, [...libraryLines(code), ...schemaLines(file)]),
     )
   })
