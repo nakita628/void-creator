@@ -1,6 +1,10 @@
+import { isDeepStrictEqual } from 'node:util'
+
+import { isRecord } from 'oas-truth'
 import type { Expression } from 'oxc-parser'
 
 import type { GeneratedRoute } from '../generator/route.js'
+import { STUBS } from '../generator/route.js'
 import type { ImportEntry, Statement } from '../helper/imports.js'
 import { makeImports, parse, toImportEntries, toImportEntry } from '../helper/imports.js'
 
@@ -19,6 +23,30 @@ function toRuntimeExpression(expression: Expression): Expression {
     expression.type === 'ParenthesizedExpression'
     ? toRuntimeExpression(expression.expression)
     : expression
+}
+
+/** What a node says, without where it is and how its literals are quoted. */
+function toShape(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toShape)
+  if (!isRecord(node)) return node
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([key]) => key !== 'start' && key !== 'end' && key !== 'raw')
+      .map(([key, value]) => [key, toShape(value)]),
+  )
+}
+
+const STUB_SHAPES = STUBS.map((stub) => toShape(parse(`(${stub})`).body))
+
+/**
+ * Whether a handler is a stub as void-creator writes it, in any formatting. One with a comment
+ * in it is its user's.
+ */
+function isStub(handler: string) {
+  const { body, comments } = parse(`(${handler})`)
+  if (comments.length > 0) return false
+  const shape = toShape(body)
+  return STUB_SHAPES.some((stub) => isDeepStrictEqual(shape, stub))
 }
 
 /** The source of a new route file. */
@@ -71,10 +99,10 @@ function toRouteExports(statement: Statement) {
 /**
  * A route file written again from the document, keeping what its user wrote: the handler of
  * every route (with the middleware in front of it), the comments, and everything that is not a
- * route. The validators of a `defineHandler` are written from the document; a route that is
- * new gets its stub at the end, and one the document no longer has is removed. A route
- * exported in another form than `defineHandler(...)` is left as it is. `components` names the
- * modules whose imports void-creator writes.
+ * route. The validators of a `defineHandler` are written from the document, and so is a handler
+ * that is still a stub; a route that is new gets its stub at the end, and one the document no
+ * longer has is removed. A route exported in another form than `defineHandler(...)` is left as
+ * it is. `components` names the modules whose imports void-creator writes.
  *
  * `undefined` when the file does not parse: the caller leaves such a file alone.
  */
@@ -134,8 +162,10 @@ export function mergeRouteFile(
     const args = exported.call.arguments
     const first = args[0]
     const last = args.at(-1)
-    const handler =
-      first === undefined || last === undefined ? route.stub : existing.slice(first.start, last.end)
+    const written =
+      first === undefined || last === undefined ? undefined : existing.slice(first.start, last.end)
+    // A stub takes the input of the validators it was written with, which may be others now.
+    const handler = written === undefined || isStub(written) ? route.stub : written
     // Only the call is written again: the types its user put on it and around it stay.
     const { start, end, typeArguments } = exported.call
     const types =

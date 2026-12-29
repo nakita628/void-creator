@@ -21,6 +21,17 @@ const SLOTS = ['params', 'query', 'body'] as const
 
 const NOT_IMPLEMENTED = "return c.json({ message: 'Not Implemented' }, 501)"
 
+/** The handler a route starts with, which takes the input of its validators. */
+function makeStub(slots: readonly string[]) {
+  const input = slots.length === 0 ? 'c' : `c, { ${slots.join(', ')} }`
+  return `async (${input}) => {\n  ${NOT_IMPLEMENTED}\n}`
+}
+
+/** Every stub a route can start with: one per set of slots. */
+export const STUBS: readonly string[] = Array.from({ length: 2 ** SLOTS.length }, (_, set) =>
+  makeStub(SLOTS.filter((_slot, index) => Math.floor(set / 2 ** index) % 2 === 1)),
+)
+
 /** `application/json` and the `+json` types, with or without parameters. */
 const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu
 
@@ -113,15 +124,14 @@ export function makeRoute(
       method: operation.method,
       head: 'defineHandler',
       hasInput: false,
-      stub: `async (c) => {\n  ${NOT_IMPLEMENTED}\n}`,
+      stub: makeStub([]),
     }
   }
   const validators = slots.map(({ slot, expression }) => `${slot}: ${expression}`).join(', ')
-  const input = slots.map(({ slot }) => slot).join(', ')
   return {
     method: operation.method,
     head: `defineHandler.withValidator({ ${validators} })`,
     hasInput: true,
-    stub: `async (c, { ${input} }) => {\n  ${NOT_IMPLEMENTED}\n}`,
+    stub: makeStub(slots.map(({ slot }) => slot)),
   }
 }

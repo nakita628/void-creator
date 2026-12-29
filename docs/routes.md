@@ -61,6 +61,10 @@ and leave the validators as they are:
 
 Run void-creator again after the document changes. The validators are rewritten from the
 document, and the handlers you wrote are kept. So is a type you put on a route.
+A handler that is still the generated one is written again too, for the input it takes. In one you
+wrote, that input is yours to update: when a route loses its last validator, a `{ query }` it
+still takes is a type error, and a run-time one.
+
 Prefer `defineHandler(...) satisfies Handler`: with `export const GET: Handler = ...`, Void reads
 the input and the output of the route from `Handler`, and the hooks lose the ones of the
 validators and the handler.

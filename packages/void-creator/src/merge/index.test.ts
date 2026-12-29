@@ -164,6 +164,52 @@ export const POST = defineHandler.withValidator({ body: z.string() })(${stub})
     expect(mergeRouteFile(merged ?? '', generated, [get, body], components)).toBe(merged)
   })
 
+  describe('a route whose validators change', () => {
+    const components = { from: '../src/schemas', spellings: ['../src/schemas'] }
+    const line = "import { defineHandler } from 'void'"
+    const plain = `${line}\n\nexport const GET = defineHandler(${stub})\n`
+    const toStub = (input: string) => stub.replace('(c)', `(c, { ${input} })`)
+    const validated = (input: string): GeneratedRoute => ({
+      ...get,
+      hasInput: true,
+      head: `defineHandler.withValidator({ ${input} })`,
+      stub: toStub(input),
+    })
+
+    it.each(['query', 'body', 'params, query', 'params, query, body'])(
+      'gets the stub of its new validators, from %s to none and back',
+      (input) => {
+        const before = renderRouteFile(line, [validated(input)])
+        expect(mergeRouteFile(before, line, [get], components)).toBe(plain)
+        expect(mergeRouteFile(plain, line, [validated(input)], components)).toBe(before)
+      },
+    )
+
+    it('reads a stub in any formatting', () => {
+      const formatted = `${line};
+
+export const GET = defineHandler.withValidator({ query })(async (c, {query}) => {
+    return c.json({ message: "Not Implemented", }, 501);
+});
+`
+      expect(mergeRouteFile(formatted, line, [get], components)).toBe(
+        `${line}\n\nexport const GET = defineHandler(${stub});\n`,
+      )
+    })
+
+    it.each([
+      ['another body', 'async (c, { query }) => {\n  return c.json(query)\n}'],
+      ['another message', toStub('query').replace('Not Implemented', 'Coming soon')],
+      ['a comment', toStub('query').replace('{\n', '{\n  // TODO: list the items\n')],
+      ['middleware', `auth, ${toStub('query')}`],
+    ])('keeps a handler with %s', (_, handler) => {
+      const existing = `${line}\n\nexport const GET = defineHandler.withValidator({ query })(${handler})\n`
+      expect(mergeRouteFile(existing, line, [get], components)).toBe(
+        `${line}\n\nexport const GET = defineHandler(${handler})\n`,
+      )
+    })
+  })
+
   it('is undefined for a file that does not parse', () => {
     expect(
       mergeRouteFile('export const GET = (', imports, [get], {
