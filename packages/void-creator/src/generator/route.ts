@@ -33,8 +33,7 @@ const FORM_MEDIA_TYPE =
  *
  * A parameter arrives as text, and a component is declared for a JSON value, which `"3"` is not.
  * So a `$ref` is written as the schema it names, for the adapter to read the text by. One that
- * reads its text as its declaration reads a JSON value (a string) stays the declaration, unless
- * it has a `default`: an adapter reads that in the parameter, and not through a `$ref`.
+ * reads its text as its declaration reads a JSON value (a string) stays the declaration.
  */
 function makeParametersSchema(
   operation: RouteOperation,
@@ -57,9 +56,7 @@ function makeParametersSchema(
             resolveMedia(Object.values(parameter.content ?? {})[0], openapi)?.schema ??
             {},
           openapi.components?.schemas ?? {},
-          (component) =>
-            component.default === undefined &&
-            adapter.toExpression(component, place) === adapter.toExpression(component),
+          (component) => adapter.toExpression(component, place) === adapter.toExpression(component),
         ),
       ]),
     ),

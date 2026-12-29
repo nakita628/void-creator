@@ -132,6 +132,12 @@ function mapSchemas(value: unknown, kind: Kind, place: Place, read: Read): unkno
   })
 }
 
+/** The document with `read` over each schema in it, but not the ones in those. */
+function withSchemas(openapi: OpenAPI, read: Read): OpenAPI {
+  const document = mapSchemas(openapi, 'document', [], read)
+  return isRecord(document) ? { ...openapi, ...document } : openapi
+}
+
 /** A schema with `read` over each schema a keyword of it holds. */
 function mapSubschemas(schema: object, read: (subschema: unknown) => unknown) {
   return mapValues(schema, (value, key) => {
@@ -151,6 +157,15 @@ function toKey(place: Place) {
   return JSON.stringify(place)
 }
 
+/** The `$ref` of a schema that has nothing beside it that checks a value. */
+function bareReferenceOf(schema: unknown) {
+  return isRecord(schema) &&
+    typeof schema.$ref === 'string' &&
+    Object.keys(schema).every((key) => key === '$ref' || ANNOTATIONS.has(key))
+    ? schema.$ref
+    : undefined
+}
+
 /**
  * What a `$ref` of a schema leads to. One to a `$ref` with nothing beside it that checks a value
  * leads where that does, unless that is a component. `undefined` when it names nothing.
@@ -163,15 +178,90 @@ function locate(
   const place = parsePointer(ref)
   const schema = resolvePointer(ref, openapi)
   if (place === undefined || schema === undefined) return undefined
-  const isBare =
-    !isComponent(place) &&
-    isRecord(schema) &&
-    Object.keys(schema).every((key) => key === '$ref' || ANNOTATIONS.has(key))
+  const bare = isComponent(place) ? undefined : bareReferenceOf(schema)
   const next =
-    isBare && typeof schema.$ref === 'string' && !followed.includes(schema.$ref)
-      ? locate(schema.$ref, openapi, [...followed, ref])
-      : undefined
+    bare === undefined || followed.includes(bare)
+      ? undefined
+      : locate(bare, openapi, [...followed, ref])
   return next ?? { place, schema }
+}
+
+/** Whether a place is the schema of a parameter, or of its `content`. */
+function isOfParameter(place: Place) {
+  return place.at(-3) === 'parameters' || place.at(-5) === 'parameters'
+}
+
+/** The keywords that say which schemas a value has, or which values. */
+const TELLING = ['$ref', 'allOf', 'oneOf', 'anyOf', 'const', 'enum'] as const
+
+/** Whether a member of a `discriminator` has any value in its property, by what is written in it. */
+function hasAnyValue(member: unknown, propertyName: unknown) {
+  if (!isRecord(member) || TELLING.some((key) => key in member)) return false
+  const property =
+    isRecord(member.properties) && typeof propertyName === 'string'
+      ? member.properties[propertyName]
+      : undefined
+  return !isRecord(property) || !TELLING.some((key) => key in property)
+}
+
+/**
+ * A schema with what is read in place written there, as where a file is used first, for a `$ref`
+ * that leads to no component. That is every schema of a parameter (`isWhole`), whose text an
+ * adapter does not read through a `$ref`, and the members of a `discriminator` that its mapping
+ * does not name, which would be told by the name of a component they are not. A `discriminator`
+ * that does not tell such a member from another is left out: Zod refuses every value by it.
+ * `following` holds the places that are written on the way, whose `$ref`s stay.
+ */
+function inlineSchema(
+  schema: unknown,
+  openapi: OpenAPI,
+  isWhole: boolean,
+  following: readonly string[] = [],
+): unknown {
+  /** What a bare `$ref` leads to, unless that is a component. */
+  const find = (value: unknown) => {
+    const ref = bareReferenceOf(value)
+    const target = ref === undefined ? undefined : locate(ref, openapi)
+    return target === undefined || isComponent(target.place) ? undefined : target
+  }
+  const inline = (value: unknown): unknown => {
+    const target = find(value)
+    if (target === undefined) return value
+    const key = toKey(target.place)
+    return following.includes(key)
+      ? value
+      : inlineSchema(target.schema, openapi, isWhole, [...following, key])
+  }
+  if (!isRecord(schema)) return schema
+  if (isWhole && schema.$ref !== undefined) return inline(schema)
+  const { discriminator, ...own } = schema
+  if (!isRecord(discriminator)) {
+    return mapSubschemas(schema, (value) => inlineSchema(value, openapi, isWhole, following))
+  }
+  const mapped = new Set(
+    Object.values(isRecord(discriminator.mapping) ? discriminator.mapping : {}).flatMap((ref) => {
+      const target = typeof ref === 'string' ? locate(ref, openapi) : undefined
+      return target === undefined ? [] : [toKey(target.place)]
+    }),
+  )
+  const isMapped = (member: unknown) => {
+    const target = find(member)
+    return target !== undefined && mapped.has(toKey(target.place))
+  }
+  const members = [schema.oneOf, schema.anyOf].flatMap((list): readonly unknown[] =>
+    Array.isArray(list) ? list : [],
+  )
+  const isTelling = !members.some(
+    (member) =>
+      !isMapped(member) && hasAnyValue(find(member)?.schema ?? member, discriminator.propertyName),
+  )
+  if (!isTelling) return inlineSchema(own, openapi, isWhole, following)
+  return mapSubschemas(schema, (value) => {
+    if (bareReferenceOf(value) === undefined) {
+      return inlineSchema(value, openapi, isWhole, following)
+    }
+    return members.includes(value) && !isMapped(value) ? inline(value) : value
+  })
 }
 
 /**
@@ -275,10 +365,14 @@ function toEntry(schema: unknown) {
  *
  * An entry is named after that place: the schema of the JSON body of `POST /a` is
  * `PathsAPostRequestBodyContentApplicationJson`. The entries the document has keep their names.
- * A `$ref` to the entry is left in the place, unless that is a part of another schema: an adapter
- * reads a `default` and the value of a `discriminator` there, and not through a `$ref`.
+ * A `$ref` to the entry is left in the place, unless that is a parameter's or a part of another
+ * schema: an adapter reads a `default`, the text of a parameter and the value of a
+ * `discriminator` there, and not through a `$ref`.
  */
-export function hoistSchemas(openapi: OpenAPI): OpenAPI {
+export function hoistSchemas(document: OpenAPI): OpenAPI {
+  const openapi = withSchemas(document, (schema, place) =>
+    inlineSchema(schema, document, isOfParameter(place)),
+  )
   const targets = findTargets(openapi)
   const names = makeNames(targets, openapi)
   const rename = (ref: string) => {
@@ -297,7 +391,7 @@ export function hoistSchemas(openapi: OpenAPI): OpenAPI {
   )
   const hoisted = new Set([...names.values()].map((name) => `#/components/schemas/${name}`))
   const renaming: Renaming = { rename, isHoisted: (ref) => hoisted.has(ref) }
-  const document = mapSchemas(
+  return withSchemas(
     targets.size === 0
       ? openapi
       : {
@@ -307,14 +401,28 @@ export function hoistSchemas(openapi: OpenAPI): OpenAPI {
             schemas: { ...openapi.components?.schemas, ...entries },
           },
         },
-    'document',
-    [],
     (schema, place) => {
-      const name = names.get(toKey(place))
+      const name = isOfParameter(place) ? undefined : names.get(toKey(place))
       return name === undefined
         ? renameReferences(schema, renaming)
         : { $ref: `#/components/schemas/${name}` }
     },
   )
-  return isRecord(document) ? { ...openapi, ...document } : openapi
+}
+
+/**
+ * The components that are only a `$ref` that leads back to itself, by their place: one checks
+ * nothing, and its declaration does not load, or refers to itself without an end.
+ */
+export function findSchemaLoops(openapi: OpenAPI) {
+  const isLoop = (schema: unknown, followed: readonly unknown[] = []): boolean => {
+    const ref = bareReferenceOf(schema)
+    return (
+      ref !== undefined &&
+      (followed.includes(ref) || isLoop(resolvePointer(ref, openapi), [...followed, ref]))
+    )
+  }
+  return Object.entries(openapi.components?.schemas ?? {}).flatMap(([name, schema]) =>
+    isLoop(schema) ? [`components.schemas.${name}`] : [],
+  )
 }

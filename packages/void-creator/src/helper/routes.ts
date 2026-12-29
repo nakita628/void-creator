@@ -170,9 +170,10 @@ function findUnresolvedReferences(raw: unknown, pathItem: PathItem | undefined, 
   const operations = HTTP_METHODS.flatMap(([key]) => pathItem?.[key] ?? [])
   const parameters = [pathItem, ...operations].flatMap((holder) => holder?.parameters ?? [])
   const bodies = operations.map((operation) => operation.requestBody)
-  const media = bodies.flatMap((body) =>
-    Object.values(resolveReference(body, isBody, openapi)?.content ?? {}),
-  )
+  const media = [
+    ...parameters.map((parameter) => resolveReference(parameter, isParameter, openapi)),
+    ...bodies.map((body) => resolveReference(body, isBody, openapi)),
+  ].flatMap((holder) => Object.values(holder?.content ?? {}))
   return [
     ...findUnresolved(raw, pathItem),
     ...[...parameters, ...bodies, ...media].flatMap((value) =>

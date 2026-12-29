@@ -34,6 +34,17 @@ function makeDocument(body: object, schemas: object) {
 
 const pet = { type: 'object', properties: { id: { type: 'integer' } } }
 
+/** A member of a discriminator, told by its `kind`. */
+const cat = { type: 'object', properties: { kind: { const: 'cat' } } }
+
+/** A member of a discriminator, with a property that is what `ref` leads to. */
+function withFriend(ref: string) {
+  return {
+    type: 'object',
+    properties: { kind: { const: 'cat' }, friend: { $ref: ref } },
+  }
+}
+
 describe('hoistSchemas', () => {
   it('leaves a document whose $refs are to components', () => {
     const openapi = makeDocument({ $ref: '#/components/schemas/a~1b' }, { 'a/b': pet })
@@ -97,30 +108,72 @@ describe('hoistSchemas', () => {
     })
   })
 
-  // A member with no value of its own is told by the name of its component, which only a
-  // component of the document has.
-  it('keeps a discriminator whose mapping names the members, and no other', () => {
-    const oneOf = [{ $ref: BODY }, { $ref: '#/components/schemas/Dog' }]
+  const oneOf = [{ $ref: BODY }, { $ref: '#/components/schemas/Dog' }]
+  const dog = oneOf[1]
+  const discriminator = { propertyName: 'kind' }
+
+  it('writes a member of a discriminator in place, unless the mapping names it', () => {
     const mapping = { cat: BODY, dog: '#/components/schemas/Dog' }
     const { components } = hoist(
-      makeDocument(pet, {
+      makeDocument(cat, {
         Dog: pet,
-        Mapped: { oneOf, discriminator: { propertyName: 'kind', mapping } },
-        Unmapped: { oneOf, discriminator: { propertyName: 'kind' } },
-        Component: { oneOf: oneOf.slice(1), discriminator: { propertyName: 'kind' } },
+        Mapped: { oneOf, discriminator: { ...discriminator, mapping } },
+        Unmapped: { oneOf, discriminator },
       }),
     )
-    const cat = `#/components/schemas/${NAME}`
-    const members = [{ $ref: cat }, { $ref: '#/components/schemas/Dog' }]
+    const ref = `#/components/schemas/${NAME}`
     expect(components?.schemas).toStrictEqual({
       Dog: pet,
       Mapped: {
-        oneOf: members,
-        discriminator: { propertyName: 'kind', mapping: { ...mapping, cat } },
+        oneOf: [{ $ref: ref }, dog],
+        discriminator: { ...discriminator, mapping: { ...mapping, cat: ref } },
       },
-      Unmapped: { oneOf: members },
-      Component: { oneOf: members.slice(1), discriminator: { propertyName: 'kind' } },
+      Unmapped: { oneOf: [cat, dog], discriminator },
+      [NAME]: cat,
+    })
+  })
+
+  it('leaves out a discriminator that tells no member apart', () => {
+    const { components } = hoist(
+      makeDocument(pet, {
+        Dog: pet,
+        Shared: { oneOf, discriminator },
+        Inline: { oneOf: [pet, dog], discriminator },
+        Component: { oneOf: [dog], discriminator },
+      }),
+    )
+    expect(components?.schemas).toStrictEqual({
+      Dog: pet,
+      Shared: { oneOf: [{ $ref: `#/components/schemas/${NAME}` }, dog] },
+      Inline: { oneOf: [pet, dog] },
+      Component: { oneOf: [dog], discriminator },
       [NAME]: pet,
     })
+  })
+
+  it('writes a member that leads back to the discriminator once', () => {
+    const { components } = hoist(
+      makeDocument(withFriend('#/components/schemas/Dogs/items'), {
+        Dogs: { type: 'array', items: { oneOf: [{ $ref: BODY }], discriminator } },
+      }),
+    )
+    const items = 'ComponentsSchemasDogsItems'
+    const written = { oneOf: [withFriend(`#/components/schemas/${items}`)], discriminator }
+    expect(components?.schemas).toStrictEqual({
+      Dogs: { type: 'array', items: written },
+      [items]: written,
+    })
+  })
+
+  it('keeps the schema of a parameter, and writes it where it is used again', () => {
+    const ref = { $ref: '#/paths/~1a/parameters/0/schema' }
+    const { paths, components } = hoist({
+      paths: {
+        '/a': { parameters: [{ name: 'a', in: 'query', schema: { type: 'array', items: pet } }] },
+        '/b': { parameters: [{ name: 'a', in: 'query', schema: ref }] },
+      },
+    })
+    expect(paths?.['/b']).toStrictEqual(paths?.['/a'])
+    expect(components).toBeUndefined()
   })
 })

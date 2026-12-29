@@ -40,7 +40,7 @@ export const PUT = defineHandler.withValidator({
 
 A parameter whose schema is a `$ref` to an integer, a number or a boolean is read the same way:
 the schema of the component is written in the route, and the component stays as strict as it is
-for a JSON value. A `$ref` to a string is the component itself, unless it has a `default`.
+for a JSON value. A `$ref` to a string is the component itself.
 
 Keywords beside the `$ref`, and the other members of an `allOf`, are joined with the schema of the
 component. Some do not join, such as a `oneOf`, `anyOf` or `not` with keywords beside it, or two
@@ -98,7 +98,8 @@ says in each place. A schema used again is a component too, named after the plac
 the bundled document: the one two bodies share is `PathsPetsPostRequestBodyContentApplicationJsonSchema`,
 from `POST /pets`. So is a part of a component that a `$ref` names
 (`#/components/schemas/Pet/properties/owner`). For a name of your own, put the schema in
-`components.schemas`.
+`components.schemas`. With Valibot, a property that is a component does not get the `default` of
+that component, so a property that shares a file has the `default` in the first place alone.
 
 ## Forms
 
@@ -132,8 +133,8 @@ A path with other paths below it is the `index.ts` of its directory: `/pets` is
 that same file, as `/index` is the file of `/`. void-creator stops before writing anything and
 names both paths and the file they share.
 
-A path, a parameter or a request body whose `$ref` leads back to itself says nothing to check, so
-void-creator stops before writing anything and names the path and the `$ref`.
+A path, a parameter, a request body or a schema that is a `$ref` back to itself says nothing to
+check, so void-creator stops before writing anything and names it.
 
 The `body` of `withValidator` is one schema, and Void checks JSON and forms against it whatever the
 Content-Type. A request body with two JSON media types (`application/json` and

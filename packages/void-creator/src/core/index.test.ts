@@ -725,24 +725,83 @@ export type ComponentsSchemasPetPropertiesTag = z.infer<typeof ComponentsSchemas
     )
   })
 
+  const loop = { $ref: './loop.json' }
+
   it.each([
-    ['path item', { $ref: './loop.json' }, '#/paths/~1a'],
-    [
-      'parameter',
-      { get: { parameters: [{ $ref: './loop.json' }], responses: {} } },
-      '#/paths/~1a/get/parameters/0',
-    ],
+    ['path item', loop, '#/paths/~1a'],
+    ['parameter', { get: { parameters: [loop], responses: {} } }, '#/paths/~1a/get/parameters/0'],
     [
       'request body',
-      { post: { requestBody: { $ref: './loop.json' }, responses: {} } },
+      { post: { requestBody: loop, responses: {} } },
       '#/paths/~1a/post/requestBody',
+    ],
+    [
+      'media type of a body',
+      { post: { requestBody: { content: { 'application/json': loop } }, responses: {} } },
+      '#/paths/~1a/post/requestBody/content/application~1json',
+    ],
+    [
+      'media type of a parameter',
+      {
+        get: {
+          parameters: [{ name: 'q', in: 'query', content: { 'application/json': loop } }],
+          responses: {},
+        },
+      },
+      '#/paths/~1a/get/parameters/0/content/application~1json',
     ],
   ])('fails on a %s that is a $ref to itself, before anything is written', async (_, item, ref) => {
     writeSplit({ '/a': item }, { 'loop.json': { $ref: './loop.json' } })
     await expect(run({ input: 'openapi.json' })).rejects.toThrow(
-      `A $ref of these paths leads to nothing, or back to itself, so nothing was written: /a (${ref})`,
+      `A $ref of these leads to nothing, or back to itself, so nothing was written: /a (${ref})`,
     )
     expect(fs.readdirSync('.')).toStrictEqual(['loop.json', 'openapi.json'])
+  })
+
+  it('fails on a schema that is a $ref to itself, before anything is written', async () => {
+    writeSplit({ '/a': { post: postJson(loop) } }, { 'loop.json': loop })
+    await expect(run({ input: 'openapi.json' })).rejects.toThrow(
+      'A $ref of these leads to nothing, or back to itself, so nothing was written: components.schemas.PathsAPostRequestBodyContentApplicationJson',
+    )
+    expect(fs.readdirSync('.')).toStrictEqual(['loop.json', 'openapi.json'])
+  })
+
+  it('reads the text of a parameter where its schema is used again', async () => {
+    // An `allOf` that is not one schema is read as text only where it is written.
+    const schema = { allOf: [2, 3].map((multipleOf) => ({ type: 'integer', multipleOf })) }
+    const routesOf = async (parameter: object) => {
+      const get = {
+        parameters: [{ name: 'n', in: 'query', required: true, schema: parameter }],
+        responses: {},
+      }
+      writeSplit({ '/a': { get }, '/b': { get } }, { 'n.json': schema })
+      await run({ input: 'openapi.json' })
+      return ['a', 'b'].map((file) => fs.readFileSync(`routes/${file}.ts`, 'utf8'))
+    }
+    const split = await routesOf({ $ref: './n.json' })
+    expect(split).toStrictEqual(await routesOf(schema))
+  })
+
+  it('takes two media types that share the members of a discriminator', async () => {
+    const [cat, dog] = ['cat', 'dog'].map((kind) => ({
+      type: 'object',
+      required: ['kind'],
+      properties: { kind: { const: kind } },
+    }))
+    const schema = {
+      oneOf: [{ $ref: './cat.json' }, { $ref: './dog.json' }],
+      discriminator: { propertyName: 'kind' },
+    }
+    const content = { 'application/json': { schema }, 'application/vnd.pet+json': { schema } }
+    writeSplit(
+      { '/a': { post: { requestBody: { content }, responses: {} } } },
+      { 'cat.json': cat, 'dog.json': dog },
+    )
+    await expect(validatorsOf('a')).resolves.toStrictEqual([
+      [
+        "body: z.discriminatedUnion('kind', [z.object({ kind: z.literal('cat') }), z.object({ kind: z.literal('dog') })])",
+      ],
+    ])
   })
 
   it.each(['multipart/form-data', 'Application/X-WWW-Form-Urlencoded; charset=utf-8'])(
