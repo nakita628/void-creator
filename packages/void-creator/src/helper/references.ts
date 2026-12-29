@@ -53,8 +53,8 @@ const UPPER_BOUNDS: ReadonlySet<string> = new Set([
   'maxProperties',
 ])
 
-/** The keywords an adapter writes alone: what is beside one in the same schema is not checked. */
-const COMBINATORS = ['oneOf', 'anyOf', 'not', 'if'] as const
+/** The keywords an adapter reads a text by alone: what is beside one is not checked. */
+const COMBINATORS = ['oneOf', 'anyOf'] as const
 
 /** Whether a value is a schema with keywords, not the boolean OpenAPI 3.1 allows in its place. */
 function isSchema(value: unknown): value is Schema {
@@ -106,13 +106,17 @@ function isLeadingTo(refs: readonly string[], schema: Schema, schemas: Schemas) 
 /**
  * Whether a schema has a keyword about another of its own, which `other` has as well: it would
  * be about both when joined. `additionalProperties` is about the keys `properties` does not
- * declare, and the boolean `exclusiveMinimum` of OpenAPI 3.0 about the `minimum`.
+ * declare, an `if` about its `then` and `else`, and the boolean `exclusiveMinimum` of OpenAPI 3.0
+ * about the `minimum`.
  */
 function hasKeywordAbout(schema: Schema, other: Schema) {
   const { additionalProperties = true } = schema
   return (
     (additionalProperties !== true &&
       (other.properties !== undefined || other.patternProperties !== undefined)) ||
+    (schema.if !== undefined &&
+      other.if === undefined &&
+      (other.then !== undefined || other.else !== undefined)) ||
     (schema.exclusiveMinimum === true && other.minimum !== undefined) ||
     (schema.exclusiveMaximum === true && other.maximum !== undefined)
   )
@@ -152,8 +156,8 @@ function isWithinBounds(value: unknown, schema: Schema) {
 
 /**
  * A joined schema with the values of its `enum` or `const` that the keywords beside it take: an
- * adapter writes the values alone. `undefined` when none is left, or for keywords about a value
- * that is not a number, which stay with the component.
+ * adapter does not check them by all of these, as by a `multipleOf`. `undefined` when none is
+ * left, or for keywords about a value that is not a number, which stay with the component.
  */
 function settleValues(schema: Schema): Schema | undefined {
   if (schema.const !== undefined) {
@@ -200,6 +204,8 @@ function joinSchemas(a: Schema, b: Schema): Schema | undefined {
     // The second is the outer one: what it says of the value goes before what the component says.
     if (isAnnotation(key) || isDeepStrictEqual(own, other)) return other
     if (key === 'required') return [...new Set([...(a.required ?? []), ...(b.required ?? [])])]
+    // What is neither of the two is not the one, and not the other.
+    if (key === 'not') return { anyOf: [own, other] }
     if (key === 'type') {
       const types = [...new Set([...typesWithin(a, b), ...typesWithin(b, a)])]
       return types.length > 1 ? types : types[0]

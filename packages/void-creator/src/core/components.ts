@@ -109,7 +109,6 @@ export function makeComponentFiles(
     : toTarget(config.components?.schemas ?? { output: DEFAULT_OUTPUT })
   const declarations = makeSchemaDeclarations(components.schemas ?? {}, adapter, {
     exportTypes: schemasTarget.exportTypes,
-    typeAlias: 'key',
   })
   const schemaNames = declarations.map((declaration) => declaration.varName)
   const libraryLines = (code: string) => [

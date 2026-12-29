@@ -28,6 +28,12 @@ const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu
 const FORM_MEDIA_TYPE =
   /^\s*(?:multipart\/form-data|application\/x-www-form-urlencoded)\s*(?:;|$)/iu
 
+/** A boolean stands for a schema in OpenAPI 3.1: `true` takes any value, and `false` none. */
+function toSchema(schema: Schema | boolean): Schema {
+  if (schema === true) return {}
+  return schema === false ? { not: {} } : schema
+}
+
 /**
  * An object schema of the parameters of one place, or `undefined` when there are none.
  *
@@ -52,7 +58,7 @@ function makeParametersSchema(
       parameters.map((parameter) => [
         parameter.name,
         inlineReferences(
-          parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {},
+          toSchema(parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {}),
           components?.schemas ?? {},
           (component) => adapter.toExpression(component, place) === adapter.toExpression(component),
         ),
