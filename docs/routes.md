@@ -43,11 +43,11 @@ the schema of the component is written in the route, and the component stays as 
 for a JSON value. A `$ref` to a string is the component itself.
 
 Keywords beside the `$ref`, and the other members of an `allOf`, are joined with the schema of the
-component. Some do not join, such as a `oneOf` or an `anyOf` with keywords beside it, or two
-different `pattern`s. Such a parameter is checked by the component as it is declared, which
-refuses the text of a number or a boolean; with ArkType, the route may fail to load. Write its
-schema in the parameter instead, each keyword in the member of the `oneOf` or `anyOf` it is about:
-keywords beside those are not checked.
+component. Some do not join, such as two different `pattern`s, or a `oneOf` or an `anyOf` with a
+keyword beside it that is not a `not` or an `if`. Such a parameter is checked by the component as
+it is declared, which refuses the text of a number or a boolean; with ArkType, the route may fail
+to load. Write its schema in the parameter instead, each keyword in the member of the `oneOf` or
+`anyOf` it is about: beside those, only a `not` and an `if` are checked.
 
 ## Writing the handlers
 

@@ -53,8 +53,11 @@ const UPPER_BOUNDS: ReadonlySet<string> = new Set([
   'maxProperties',
 ])
 
-/** The keywords an adapter reads a text by alone: what is beside one is not checked. */
+/** The keywords an adapter reads a text by, whatever most keywords beside them say. */
 const COMBINATORS = ['oneOf', 'anyOf'] as const
+
+/** The keywords an adapter does check beside a combinator: they are about the value it read. */
+const BESIDE_COMBINATORS: ReadonlySet<string> = new Set(['not', 'if', 'then', 'else'])
 
 /** Whether a value is a schema with keywords, not the boolean OpenAPI 3.1 allows in its place. */
 function isSchema(value: unknown): value is Schema {
@@ -126,7 +129,7 @@ function hasKeywordAbout(schema: Schema, other: Schema) {
 function hasCombinatorBeside(schema: Schema, other: Schema) {
   return (
     COMBINATORS.some((key) => schema[key] !== undefined) &&
-    Object.keys(other).some((key) => !isAnnotation(key))
+    Object.keys(other).some((key) => !isAnnotation(key) && !BESIDE_COMBINATORS.has(key))
   )
 }
 

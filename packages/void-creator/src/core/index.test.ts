@@ -473,6 +473,43 @@ export const GET = defineHandler.withValidator({
     await expect(routeOf({ $ref: '#/components/schemas/Colors' })).resolves.toBe(route)
   })
 
+  it('knows the items of a list by the component they are, with valibot', async () => {
+    const schema = {
+      type: 'array',
+      items: { $ref: '#/components/schemas/Id' },
+      maxItems: 9,
+      uniqueItems: true,
+    }
+    const parameters = [{ name: 'ids', in: 'query', required: true, schema }]
+    const paths = { '/pets': { get: { parameters, responses: {} } } }
+    const components = { schemas: { Id: { type: 'string' } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
+    await run({ input: 'openapi.json', schema: 'valibot' })
+    // Without the component, the adapter compares the items as objects.
+    expect(fs.readFileSync('routes/pets.ts', 'utf8')).toBe(
+      `import { defineHandler } from 'void'
+import * as v from 'valibot'
+import { IdSchema } from '../src/components'
+
+export const GET = defineHandler.withValidator({
+  query: v.object({
+    ids: v.pipe(
+      v.unknown(),
+      v.transform((input) =>
+        input === undefined || globalThis.Array.isArray(input) ? input : [input],
+      ),
+      v.array(IdSchema),
+      v.maxLength(9),
+      v.check((input) => new globalThis.Set(input).size === input.length),
+    ),
+  }),
+})(async (c, { query }) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+  })
+
   it('reads a boolean in the place of the schema of a parameter', async () => {
     const parameters = [
       { name: 'any', in: 'query', schema: true },

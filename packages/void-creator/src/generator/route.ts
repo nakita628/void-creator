@@ -28,6 +28,9 @@ const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\s*(?:;|$)/iu
 const FORM_MEDIA_TYPE =
   /^\s*(?:multipart\/form-data|application\/x-www-form-urlencoded)\s*(?:;|$)/iu
 
+/** What the `$ref`s of a schema name, for the adapter to know the type of what is there. */
+type Definitions = NonNullable<Components['schemas']>
+
 /** A boolean stands for a schema in OpenAPI 3.1: `true` takes any value, and `false` none. */
 function toSchema(schema: Schema | boolean): Schema {
   if (schema === true) return {}
@@ -45,7 +48,7 @@ function makeParametersSchema(
   operation: RouteOperation,
   place: ParamIn,
   adapter: ComponentAdapter,
-  components: Components | undefined,
+  definitions: Definitions,
 ): Schema | undefined {
   const parameters = operation.parameters.filter((parameter) => parameter.in === place)
   if (parameters.length === 0) return undefined
@@ -59,8 +62,10 @@ function makeParametersSchema(
         parameter.name,
         inlineReferences(
           toSchema(parameter.schema ?? Object.values(parameter.content ?? {})[0]?.schema ?? {}),
-          components?.schemas ?? {},
-          (component) => adapter.toExpression(component, place) === adapter.toExpression(component),
+          definitions,
+          (component) =>
+            adapter.toExpression(component, place, { definitions }) ===
+            adapter.toExpression(component, undefined, { definitions }),
         ),
       ]),
     ),
@@ -100,9 +105,10 @@ export function makeRoute(
   adapter: ComponentAdapter,
   openapi: OpenAPI,
 ): GeneratedRoute {
+  const definitions = openapi.components?.schemas ?? {}
   const schemas = {
-    params: makeParametersSchema(operation, 'path', adapter, openapi.components),
-    query: makeParametersSchema(operation, 'query', adapter, openapi.components),
+    params: makeParametersSchema(operation, 'path', adapter, definitions),
+    query: makeParametersSchema(operation, 'query', adapter, definitions),
     // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
     body: makeBodies(operation, openapi).find(({ isJson }) => isJson)?.schema,
   }
@@ -111,7 +117,7 @@ export function makeRoute(
     const schema = schemas[slot]
     return schema === undefined
       ? []
-      : [{ slot, expression: adapter.toExpression(schema, places[slot]) }]
+      : [{ slot, expression: adapter.toExpression(schema, places[slot], { definitions }) }]
   })
   if (slots.length === 0) {
     return {
