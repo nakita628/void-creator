@@ -53,10 +53,10 @@ export function toImportEntries(importLines: string) {
   })
 }
 
-/** Whether the code names an identifier: as a word of its own, and not as a property. */
+/** Whether the code names an identifier: as a word of its own, spread or not, and not a property. */
 export function isReferenced(name: string, code: string) {
   const escaped = name.replaceAll(/[$]/gu, '\\$&')
-  return new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`, 'u').test(code)
+  return new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${escaped}(?![\\w$])`, 'u').test(code)
 }
 
 function renderImport(entry: ImportEntry) {
@@ -77,16 +77,48 @@ function renderImport(entry: ImportEntry) {
   return lines.filter((line) => line !== undefined).join('\n')
 }
 
+type ImportedName = {
+  readonly kind: 'default' | 'namespace' | 'named'
+  readonly imported: string
+  readonly local: string
+}
+
+function toImportedNames({ defaultName, namespace, named }: ImportEntry): readonly ImportedName[] {
+  return [
+    ...(defaultName === undefined
+      ? []
+      : [{ kind: 'default', imported: 'default', local: defaultName } as const]),
+    ...(namespace === undefined
+      ? []
+      : [{ kind: 'namespace', imported: '*', local: namespace } as const]),
+    ...named.map((name) => ({ kind: 'named', ...name }) as const),
+  ]
+}
+
+/**
+ * Whether two imports of one module that declare one name are the same thing: they import the
+ * same export, or neither renames what it imports. The `z` of `* as z`, `{ z }` and a default `z`
+ * is the library, and that of `{ coerce as z }` is not.
+ */
+function isSameImport(a: ImportedName, b: ImportedName) {
+  const [first = '', second = ''] = [a, b].map(({ imported }) => imported.replace(/^type /u, ''))
+  const own = new Set(['*', 'default', a.local])
+  return a.local === b.local && (first === second || (own.has(first) && own.has(second)))
+}
+
 /**
  * Import lines, a module at a time: every `required` entry, and of the `candidates` what the
- * code names. The modules of `required` come first, each in the order it is first seen.
+ * code names. The modules of `required` come first, each in the order it is first seen. What
+ * two entries of a module import is imported once, as the first of them does. Two that give one
+ * name to different things both stay: the module then fails to load, where dropping one would
+ * hand its code the other.
  */
 export function makeImports(
   required: readonly ImportEntry[],
   candidates: readonly ImportEntry[],
   code: string,
 ) {
-  const kept = candidates.map((entry) => ({
+  const referenced = candidates.map((entry) => ({
     from: entry.from,
     defaultName:
       entry.defaultName !== undefined && isReferenced(entry.defaultName, code)
@@ -98,19 +130,26 @@ export function makeImports(
         : undefined,
     named: entry.named.filter(({ local }) => isReferenced(local, code)),
   }))
-  const all = [...required, ...kept]
+  const all = [...required, ...referenced]
   return [...new Set(all.map((entry) => entry.from))]
-    .map((from) => {
-      const entries = all.filter((entry) => entry.from === from)
-      const named = new Map(
-        entries.flatMap((entry) => entry.named).map((name) => [name.local, name] as const),
+    .flatMap((from) => {
+      const names = all.filter((entry) => entry.from === from).flatMap(toImportedNames)
+      const kept = names.filter(
+        (name, index) => names.findIndex((other) => isSameImport(other, name)) === index,
       )
-      return renderImport({
-        from,
-        defaultName: entries.find((entry) => entry.defaultName !== undefined)?.defaultName,
-        namespace: entries.find((entry) => entry.namespace !== undefined)?.namespace,
-        named: [...named.values()],
-      })
+      const defaults = kept.filter((name) => name.kind === 'default')
+      const namespaces = kept.filter((name) => name.kind === 'namespace')
+      const named = kept.filter((name) => name.kind === 'named')
+      // A statement has one default and one namespace: each more of them is a statement of its own.
+      return Array.from(
+        { length: Math.max(defaults.length, namespaces.length, 1) },
+        (_, index): ImportEntry => ({
+          from,
+          defaultName: defaults[index]?.local,
+          namespace: namespaces[index]?.local,
+          named: index === 0 ? named : [],
+        }),
+      ).map(renderImport)
     })
     .filter((line) => line !== '')
     .join('\n')
