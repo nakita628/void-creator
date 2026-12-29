@@ -413,9 +413,10 @@ export type Title = v.InferOutput<typeof TitleSchema>
         return fs.readFileSync('routes/pets/[id].ts', 'utf8')
       }
       const count = { $ref: '#/components/schemas/Count' }
+      const limits = { maximum: 5, not: { const: 3 } }
       const route = await routeOf(
         count,
-        { ...count, maximum: 5 },
+        { ...count, ...limits },
         { allOf: [{ $ref: '#/components/schemas/Flag' }] },
       )
       // A string is read as the component checks it, so its declaration stays.
@@ -423,10 +424,175 @@ export type Title = v.InferOutput<typeof TitleSchema>
         'NameSchema',
       )
       expect(route).toBe(
-        await routeOf(schemas.Count, { ...schemas.Count, maximum: 5 }, schemas.Flag),
+        await routeOf(schemas.Count, { ...schemas.Count, ...limits }, schemas.Flag),
       )
     },
   )
+
+  it('reads the text of an array with a not once, with arktype', async () => {
+    const colors = {
+      type: 'array',
+      items: { type: 'string' },
+      not: { contains: { const: 'red' } },
+    }
+    const routeOf = async (schema: object) => {
+      const parameters = [{ name: 'colors', in: 'query', schema }]
+      const paths = { '/pets': { get: { parameters, responses: {} } } }
+      const components = { schemas: { Colors: colors } }
+      fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
+      await run({ input: 'openapi.json', schema: 'arktype' })
+      return fs.readFileSync('routes/pets.ts', 'utf8')
+    }
+    // The one value of `?colors=blue` is made an array, and the `not` is about that array.
+    const route = `import { defineHandler } from 'void'
+import { type } from 'arktype'
+
+export const GET = defineHandler.withValidator({
+  query: type({
+    'colors?': type('unknown')
+      .pipe((data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]))
+      .to('string[]')
+      .narrow(
+        (data: unknown) =>
+          !type('unknown')
+            .narrow(
+              (data) =>
+                !globalThis.Array.isArray(data) ||
+                type('unknown[]')
+                  .narrow((data: unknown[]) => data.some((item) => type("'red'").allows(item)))
+                  .allows(data),
+            )
+            .allows(data),
+      ),
+  }),
+})(async (c, { query }) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`
+    await expect(routeOf(colors)).resolves.toBe(route)
+    await expect(routeOf({ $ref: '#/components/schemas/Colors' })).resolves.toBe(route)
+  })
+
+  it('knows the items of a list by the component they are, with valibot', async () => {
+    const schema = {
+      type: 'array',
+      items: { $ref: '#/components/schemas/Id' },
+      maxItems: 9,
+      uniqueItems: true,
+    }
+    const parameters = [{ name: 'ids', in: 'query', required: true, schema }]
+    const paths = { '/pets': { get: { parameters, responses: {} } } }
+    const components = { schemas: { Id: { type: 'string' } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths, components }))
+    await run({ input: 'openapi.json', schema: 'valibot' })
+    // Without the component, the adapter compares the items as objects.
+    expect(fs.readFileSync('routes/pets.ts', 'utf8')).toBe(
+      `import { defineHandler } from 'void'
+import * as v from 'valibot'
+import { IdSchema } from '../src/components'
+
+export const GET = defineHandler.withValidator({
+  query: v.object({
+    ids: v.pipe(
+      v.unknown(),
+      v.transform((input) =>
+        input === undefined || globalThis.Array.isArray(input) ? input : [input],
+      ),
+      v.array(IdSchema),
+      v.maxLength(9),
+      v.check((input) => new globalThis.Set(input).size === input.length),
+    ),
+  }),
+})(async (c, { query }) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+  })
+
+  it('reads a boolean in the place of the schema of a parameter', async () => {
+    const parameters = [
+      { name: 'any', in: 'query', schema: true },
+      { name: 'none', in: 'query', schema: false },
+    ]
+    const paths = { '/pets': { get: { parameters, responses: {} } } }
+    fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+    await run({ input: 'openapi.json', format: { printWidth: 200 } })
+    expect(
+      /withValidator\((.*)\)\(async/u.exec(fs.readFileSync('routes/pets.ts', 'utf8'))?.[1],
+    ).toBe('{ query: z.object({ any: z.any().exactOptional(), none: z.never().exactOptional() }) }')
+  })
+
+  it('declares a component as a request and a response read it, and keeps the body of a route', async () => {
+    const Pet = {
+      type: 'object',
+      required: ['id', 'secret'],
+      properties: {
+        id: { type: 'integer', readOnly: true },
+        secret: { type: 'string', writeOnly: true },
+      },
+    }
+    const content = { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } }
+    writePost(content, {
+      schemas: { Pet },
+      requestBodies: { Pet: { content } },
+      responses: { Pet: { description: 'OK', content } },
+    })
+    await run({ input: 'openapi.json' })
+    expect(fs.readFileSync('src/components/index.ts', 'utf8')).toBe(
+      `import * as z from 'zod'
+
+export const PetSchema = z.object({
+  id: z.int().meta({ readOnly: true }),
+  secret: z.string().meta({ writeOnly: true }),
+})
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const PetRequestSchema = z.object({
+  id: z.int().meta({ readOnly: true }).exactOptional(),
+  secret: z.string().meta({ writeOnly: true }),
+})
+
+export type PetRequest = z.infer<typeof PetRequestSchema>
+
+export const PetResponseSchema = z.object({
+  id: z.int().meta({ readOnly: true }),
+  secret: z.string().meta({ writeOnly: true }).exactOptional(),
+})
+
+export type PetResponse = z.infer<typeof PetResponseSchema>
+
+export const PetRequestBody = { content: { 'application/json': { schema: PetRequestSchema } } }
+
+export const PetResponse = {
+  description: 'OK',
+  content: { 'application/json': { schema: PetResponseSchema } },
+}
+`,
+    )
+    expect(fs.readFileSync('routes/pets.ts', 'utf8')).toBe(
+      `import { defineHandler } from 'void'
+import { PetSchema } from '../src/components'
+
+export const POST = defineHandler.withValidator({ body: PetSchema })(async (c, { body }) => {
+  return c.json({ message: 'Not Implemented' }, 501)
+})
+`,
+    )
+    await expect(
+      run({
+        input: 'openapi.json',
+        components: { schemas: { output: 'src/schemas', split: true } },
+      }),
+    ).resolves.toStrictEqual([
+      'src/schemas/pet.ts',
+      'src/schemas/petRequest.ts',
+      'src/schemas/petResponse.ts',
+      'src/schemas/index.ts',
+      'routes/pets.ts',
+    ])
+  })
 
   it('fails on JSON media types of one body with different schemas, in either order', async () => {
     const pet = {

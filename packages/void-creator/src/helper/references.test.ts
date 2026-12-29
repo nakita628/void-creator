@@ -8,6 +8,9 @@ const schemas: { readonly [k: string]: Schema } = {
   Alias: { $ref: '#/components/schemas/Count' },
   Size: { type: 'integer', enum: [1, 2] },
   Either: { oneOf: [{ type: 'integer' }, { type: 'string' }] },
+  Odd: { type: 'integer', not: { multipleOf: 2 } },
+  Even: { type: 'integer', if: { maximum: 4 }, else: { multipleOf: 2 } },
+  If: { type: 'integer', if: { maximum: 4 } },
   Name: { type: 'string', minLength: 1 },
   Range: { type: 'object', properties: { from: { $ref: '#/components/schemas/Count' } } },
   Node: {
@@ -59,6 +62,31 @@ describe('inlineReferences', () => {
       { type: 'integer', enum: [2] },
     ],
     [
+      'a not beside it',
+      { ...count, not: { const: 5 } },
+      { type: 'integer', minimum: 1, not: { const: 5 } },
+    ],
+    [
+      'a not beside a not, as neither',
+      { $ref: '#/components/schemas/Odd', not: { const: 5 } },
+      { type: 'integer', not: { anyOf: [{ multipleOf: 2 }, { const: 5 }] } },
+    ],
+    [
+      'a oneOf with a not',
+      { allOf: [{ $ref: '#/components/schemas/Either' }, { not: { enum: ['me'] } }] },
+      { oneOf: [{ type: 'integer' }, { type: 'string' }], not: { enum: ['me'] } },
+    ],
+    [
+      'an if beside it',
+      { allOf: [count, { if: { maximum: 4 }, else: { multipleOf: 2 } }] },
+      { type: 'integer', minimum: 1, if: { maximum: 4 }, else: { multipleOf: 2 } },
+    ],
+    [
+      'an else beside the if it is of',
+      { $ref: '#/components/schemas/If', if: { maximum: 4 }, else: { multipleOf: 2 } },
+      { type: 'integer', if: { maximum: 4 }, else: { multipleOf: 2 } },
+    ],
+    [
       'an integer in an allOf with a number',
       { allOf: [{ type: 'number', maximum: 5 }, count] },
       { type: 'integer', minimum: 1, maximum: 5 },
@@ -96,8 +124,14 @@ describe('inlineReferences', () => {
       { allOf: [{ $ref: '#/components/schemas/Either' }, { type: 'string', pattern: '^a' }] },
     ],
     [
-      'a oneOf with a not',
-      { allOf: [{ $ref: '#/components/schemas/Either' }, { not: { enum: ['me'] } }] },
+      'a oneOf with a not and another keyword',
+      { $ref: '#/components/schemas/Either', not: { const: 5 }, maximum: 9 },
+    ],
+    ['an if beside an if', { $ref: '#/components/schemas/Even', if: { maximum: 3 } }],
+    ['an else beside an if not its own', { $ref: '#/components/schemas/If', else: { maximum: 9 } }],
+    [
+      'a then beside an if not its own',
+      JSON.parse('{ "$ref": "#/components/schemas/If", "then": { "maximum": 9 } }'),
     ],
     [
       'the members of a discriminator',

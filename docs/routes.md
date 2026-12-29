@@ -43,10 +43,11 @@ the schema of the component is written in the route, and the component stays as 
 for a JSON value. A `$ref` to a string is the component itself.
 
 Keywords beside the `$ref`, and the other members of an `allOf`, are joined with the schema of the
-component. Some do not join, such as a `oneOf`, `anyOf` or `not` with keywords beside it, or two
-different `pattern`s. Such a parameter is checked by the component as it is declared, which
-refuses the text of a number or a boolean. Write its schema in the parameter instead, each keyword
-in the member of the `oneOf` or `anyOf` it is about: keywords beside those are not checked.
+component. Some do not join, such as two different `pattern`s, or a `oneOf` or an `anyOf` with a
+keyword beside it that is not a `not` or an `if`. Such a parameter is checked by the component as
+it is declared, which refuses the text of a number or a boolean; with ArkType, the route may fail
+to load. Write its schema in the parameter instead, each keyword in the member of the `oneOf` or
+`anyOf` it is about: beside those, only a `not` and an `if` are checked.
 
 ## Writing the handlers
 
@@ -92,6 +93,13 @@ a kind to a file or a directory of its own, one file per component with `split: 
 
 A route file imports the components it uses, relatively, or through `pathAlias` (`'@/'`) for
 the ones under `src/`.
+
+A request may leave out a required property that is `readOnly`, and a response one that is
+`writeOnly`. A component with such a property, and one that refers to it, is also declared as the
+request or the response reads it: `PetRequestSchema`, `PetResponseSchema`. The `requestBodies` and
+the `responses` name these. The `body` of a route does not. It is `PetSchema`, so a request without
+a required `readOnly` property gets a 400: take the property out of `required` if clients do not
+send it.
 
 ## Forms
 
