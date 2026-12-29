@@ -63,9 +63,7 @@ function writeRouteFile(
       routeFile.alternate === undefined
         ? undefined
         : path.join(layout.routesDir, `${routeFile.alternate}.ts`)
-    const routes = routeFile.operations.map((operation) =>
-      makeRoute(operation, adapter, openapi.components),
-    )
+    const routes = routeFile.operations.map((operation) => makeRoute(operation, adapter, openapi))
     const heads = routes.map((route) => route.head).join('\n')
     const relativeFrom = toSpecifier(output, layout.schemas.module)
     const aliasFrom =
@@ -143,7 +141,7 @@ function makeHookOperations(
       path: operation.path,
       pattern: `/${routeFile.file}`.replace(/\/index$/u, '').replace(/^$/u, '/'),
       method: operation.method,
-      hasInput: makeRoute(operation, adapter, openapi.components).hasInput,
+      hasInput: makeRoute(operation, adapter, openapi).hasInput,
       paginated: operation.operation['x-pagination'] === true,
     })),
   )

@@ -100,17 +100,20 @@ A body with only a form (`multipart/form-data` or `application/x-www-form-urlenc
 
 ```ts
 export const POST = defineHandler(async (c) => {
-  const { name, photoUrls } = await c.req.parseBody({ all: true })
-  return c.json({ name, photoUrls }, 201)
+  const form = await c.req.parseBody({ all: true })
+  // A field sent once is its value, and one sent more than once an array of them.
+  const photoUrls = [form.photoUrls ?? []].flat()
+  return c.json({ name: form.name, photoUrls }, 201)
 })
 ```
 
-For a `body` validator, Void reads a form without `all`, which keeps the last value of a field
-sent more than once: of `photoUrls=a&photoUrls=b`, the handler would get `b` alone.
+For a `body` validator, Void reads a form without `all`, which keeps the last value of a repeated
+field: of `photoUrls=a&photoUrls=b`, the handler would get `b` alone.
 
 A form beside a JSON body of the same schema is checked by the validator of the JSON. That one
-does not read text as another type, so it answers 400 to a form with a number, a boolean or a
-repeated field for an array. With another schema beside the JSON, void-creator stops, as below.
+does not read text as another type, so it answers 400 to a form that has a number or a boolean, or
+that sends an array as a repeated field. A form beside JSON that has no schema is the handler's to
+read, as a form alone. With another schema than the JSON has, void-creator stops, as below.
 
 ## What has no route file
 

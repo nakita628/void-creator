@@ -511,7 +511,7 @@ export type Title = v.InferOutput<typeof TitleSchema>
     await expect(body()).resolves.toBe('z.object({ id: z.int() })')
   })
 
-  it.each(['multipart/form-data', 'application/x-www-form-urlencoded; charset=utf-8'])(
+  it.each(['multipart/form-data', 'Application/X-WWW-Form-Urlencoded; charset=utf-8'])(
     'fails on a JSON body of another schema than the %s beside it, in either order',
     async (mediaType) => {
       const json = { schema: { type: 'object', properties: { id: { type: 'integer' } } } }
@@ -534,8 +534,8 @@ export type Title = v.InferOutput<typeof TitleSchema>
       expect(fs.existsSync('src')).toBe(false)
       expect(fs.existsSync('routes')).toBe(false)
 
-      const headOf = async (content: object) => {
-        writePost(content)
+      const headOf = async (content: object, components?: object) => {
+        writePost(content, components)
         await run({ input: 'openapi.json' })
         return /export const POST = (.*)\(async/u.exec(
           fs.readFileSync('routes/pets.ts', 'utf8'),
@@ -546,8 +546,30 @@ export type Title = v.InferOutput<typeof TitleSchema>
       await expect(headOf({ [mediaType]: inline, 'application/json': pet })).resolves.toBe(
         'defineHandler.withValidator({ body: NewPetSchema })',
       )
-      // Without a schema of the JSON there is no validator, and the handler reads the form.
+      const written = 'defineHandler.withValidator({ body: z.object({ name: z.string() }) })'
+      const shared = { $ref: '#/components/mediaTypes/Pet' }
+      await expect(
+        headOf(
+          { 'application/json': shared, [mediaType]: shared },
+          { mediaTypes: { Pet: inline } },
+        ),
+      ).resolves.toBe(written)
+      // The second use of an external file is bundled as a `$ref` to the first, which is the one
+      // of the shorter name: here the form of a body, and then the JSON.
+      fs.writeFileSync('pet.json', JSON.stringify(inline))
+      const external = { $ref: './pet.json' }
+      await expect(headOf({ 'application/json': external, [mediaType]: external })).resolves.toBe(
+        written,
+      )
+      await expect(
+        headOf({ [`application/${'a'.repeat(50)}+json`]: external, [mediaType]: external }),
+      ).resolves.toBe(written)
+      // Without a schema of the JSON there is no validator, and the handler reads the form. A
+      // media type left empty in YAML is `null`.
       await expect(headOf({ 'application/json': {}, [mediaType]: form })).resolves.toBe(
+        'defineHandler',
+      )
+      await expect(headOf({ 'application/json': null, [mediaType]: null })).resolves.toBe(
         'defineHandler',
       )
       await expect(headOf({ [mediaType]: form })).resolves.toBe('defineHandler')

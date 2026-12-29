@@ -2,7 +2,7 @@ import type { ComponentAdapter, Components, OpenAPI, ParamIn, Schema } from 'oas
 
 import { inlineReferences } from '../helper/references.js'
 import type { Method, RouteOperation } from '../helper/routes.js'
-import { resolveRef } from '../helper/routes.js'
+import { resolveMedia, resolveRef } from '../helper/routes.js'
 import { isSameSchema } from '../helper/schemas.js'
 
 /** A handler of a route file: everything but the function, which is the user's to write. */
@@ -63,12 +63,12 @@ function makeParametersSchema(
 }
 
 /** The JSON and the form media types of the request body, with their schemas. */
-function makeBodies(operation: RouteOperation, components: Components | undefined) {
-  const body = resolveRef(operation.operation.requestBody, components?.requestBodies)
+function makeBodies(operation: RouteOperation, openapi: OpenAPI) {
+  const body = resolveRef(operation.operation.requestBody, openapi.components?.requestBodies)
   return Object.entries(body?.content ?? {}).flatMap(([mediaType, content]) => {
     const isJson = JSON_MEDIA_TYPE.test(mediaType)
     return isJson || FORM_MEDIA_TYPE.test(mediaType)
-      ? [{ mediaType, isJson, schema: resolveRef(content, components?.mediaTypes)?.schema }]
+      ? [{ mediaType, isJson, schema: resolveMedia(content, openapi)?.schema }]
       : []
   })
 }
@@ -80,7 +80,7 @@ function makeBodies(operation: RouteOperation, components: Components | undefine
  * none, or a form alone, is checked by nothing, and the handler reads it.
  */
 export function findBodyConflict(operation: RouteOperation, openapi: OpenAPI): readonly string[] {
-  const bodies = makeBodies(operation, openapi.components)
+  const bodies = makeBodies(operation, openapi)
   const hasSlot = bodies.some(({ isJson, schema }) => isJson && schema !== undefined)
   const checked = bodies.filter(({ isJson }) => isJson || hasSlot)
   return checked.every(({ schema }) => isSameSchema(schema, checked[0]?.schema, openapi))
@@ -92,13 +92,13 @@ export function findBodyConflict(operation: RouteOperation, openapi: OpenAPI): r
 export function makeRoute(
   operation: RouteOperation,
   adapter: ComponentAdapter,
-  components: Components | undefined,
+  openapi: OpenAPI,
 ): GeneratedRoute {
   const schemas = {
-    params: makeParametersSchema(operation, 'path', adapter, components),
-    query: makeParametersSchema(operation, 'query', adapter, components),
+    params: makeParametersSchema(operation, 'path', adapter, openapi.components),
+    query: makeParametersSchema(operation, 'query', adapter, openapi.components),
     // Every JSON media type has this schema: `findBodyConflict` stops the run otherwise.
-    body: makeBodies(operation, components).find(({ isJson }) => isJson)?.schema,
+    body: makeBodies(operation, openapi).find(({ isJson }) => isJson)?.schema,
   }
   const places = { params: 'path', query: 'query', body: undefined } as const
   const slots = SLOTS.flatMap((slot) => {
