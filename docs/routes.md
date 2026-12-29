@@ -112,8 +112,8 @@ field: of `photoUrls=a&photoUrls=b`, the handler would get `b` alone.
 
 A form beside a JSON body of the same schema is checked by the validator of the JSON. That one
 does not read text as another type, so it answers 400 to a form that has a number or a boolean, or
-that sends an array as a repeated field. A form beside JSON that has no schema is the handler's to
-read, as a form alone. With another schema than the JSON has, void-creator stops, as below.
+that sends an array as a repeated field. When the JSON has no schema, the handler reads the form,
+as it does a form alone. When the two schemas differ, void-creator stops, as below.
 
 ## What has no route file
 

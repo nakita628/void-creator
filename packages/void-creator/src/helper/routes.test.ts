@@ -1,7 +1,7 @@
 import type { OpenAPI } from 'oas-truth'
 import { describe, expect, it } from 'vite-plus/test'
 
-import { collectRouteFiles } from './routes.js'
+import { collectRouteFiles, resolveMedia } from './routes.js'
 
 const responses = { 200: { description: 'OK' } }
 
@@ -142,5 +142,34 @@ describe('collectRouteFiles', () => {
       { name: 'petId', in: 'path', required: true, schema: { type: 'integer' } },
       { name: 'limit', in: 'query', schema: { type: 'integer' } },
     ])
+  })
+})
+
+describe('resolveMedia', () => {
+  const pet = { schema: { type: 'object' } } as const
+  const openapi: OpenAPI = {
+    ...document({ '/pets': { post: { requestBody: { content: { 'application/json': pet } } } } }),
+    components: {
+      mediaTypes: {
+        Pet: pet,
+        Alias: { $ref: '#/components/mediaTypes/Pet' },
+        Loop: { $ref: '#/components/mediaTypes/Loop' },
+      },
+    },
+  }
+
+  it.each([
+    ['a media type', pet, pet],
+    ['a reference to a component', { $ref: '#/components/mediaTypes/Alias' }, pet],
+    [
+      'a reference to the body of a path',
+      { $ref: '#/paths/~1pets/post/requestBody/content/application~1json' },
+      pet,
+    ],
+    ['a reference to nothing', { $ref: '#/components/mediaTypes/Missing' }, undefined],
+    ['a reference to itself', { $ref: '#/components/mediaTypes/Loop' }, undefined],
+    ['a media type left empty', null, undefined],
+  ])('reads %s', (_, value, media) => {
+    expect(resolveMedia(value, openapi)).toStrictEqual(media)
   })
 })
