@@ -161,6 +161,26 @@ function writeHooks(
   })
 }
 
+/** A file that is written whole on every run, and the option of the config it is from. */
+type Output = { readonly option: string; readonly path: string }
+
+/** The options that name one file, with the file. It would hold what is written last alone. */
+function findSharedOutputs(outputs: readonly Output[]) {
+  const files = new Map<string, readonly Output[]>()
+  for (const output of outputs) {
+    const file = path.resolve(output.path)
+    files.set(file, [...(files.get(file) ?? []), output])
+  }
+  // By the options, as two split kinds of one directory can share more than its `index.ts`.
+  const shared = new Map(
+    [...files.values()].flatMap((sharing) => {
+      const options = [...new Set(sharing.map(({ option }) => option))]
+      return options.length > 1 ? [[options.join(' and '), sharing[0]?.path] as const] : []
+    }),
+  )
+  return [...shared]
+}
+
 /**
  * Parses the document into what `writeRoutes` writes, and fails on a document or a config that
  * would lose a handler. It writes nothing, so a run that fails here leaves every file as it is.
@@ -200,16 +220,27 @@ function planRoutes(input: NonNullable<VoidCreatorConfig['input']>, config: Void
         message: `Void checks JSON and forms against one schema, whatever the Content-Type, so nothing was written. The media types of these request bodies have different schemas: ${ambiguous.join('; ')}. Give them one schema, or a path each.`,
       })
     }
+    const components = makeComponentFiles(openapi, config, adapter)
+    const outputs: readonly Output[] = [
+      ...components.files,
+      ...HOOK_LIBRARIES.flatMap((library) => {
+        const output = config[library]?.output
+        return output === undefined ? [] : [{ option: library, path: output }]
+      }),
+      ...(config.db === undefined
+        ? []
+        : [{ option: 'db', path: config.db.output ?? DEFAULT_DB_OUTPUT }]),
+    ]
+    const shared = findSharedOutputs(outputs)
+    if (shared.length > 0) {
+      const lines = shared.map(([options, file]) => `${options} are one file, ${file}`)
+      return yield* new GenerateError({
+        message: `Each output is written whole, so nothing was written: ${lines.join('; ')}. Give each a file of its own.`,
+      })
+    }
     // These files are written whole, so a route file of the same path would lose its handlers.
     // Under the other name of a route they would be read as the file it moved from.
-    const components = makeComponentFiles(openapi, config, adapter)
-    const generated = new Set(
-      [
-        ...components.files.map((file) => file.path),
-        ...HOOK_LIBRARIES.flatMap((library) => config[library]?.output ?? []),
-        ...(config.db === undefined ? [] : [config.db.output ?? DEFAULT_DB_OUTPUT]),
-      ].map((file) => path.resolve(file)),
-    )
+    const generated = new Set(outputs.map((output) => path.resolve(output.path)))
     const overwritten = files.flatMap((routeFile) => {
       const file = [routeFile.file, routeFile.alternate]
         .filter((name) => name !== undefined)
