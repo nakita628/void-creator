@@ -65,6 +65,11 @@ async function validatorsOf(...files: readonly string[]) {
   })
 }
 
+/** The one route of a file, without the import of the library, which stays when nothing uses it. */
+function readRoute(file: string) {
+  return fs.readFileSync(file, 'utf8').split('export ')[1]
+}
+
 /** An operation that takes a JSON body of `schema`. */
 function postJson(schema: object) {
   return { requestBody: { content: { 'application/json': { schema } } }, responses: {} }
@@ -135,6 +140,27 @@ export const GET = defineHandler(async (c) => {
     expect(fs.existsSync('routes/health.ts')).toBe(false)
     expect(fs.readFileSync('routes/health/index.ts', 'utf8')).toBe(edited)
   })
+
+  it.each(['zod', 'valibot', 'arktype'] as const)(
+    'writes an untouched stub again when its parameters change, with %s',
+    async (schema) => {
+      const write = (parameters: readonly object[]) => {
+        const paths = { '/items': { get: { parameters, responses: {} } } }
+        fs.writeFileSync('openapi.json', JSON.stringify({ ...SPEC, paths }))
+        return run({ input, schema, format: { semi: true, singleQuote: false } })
+      }
+      const limit = { name: 'limit', in: 'query', required: true, schema: { type: 'integer' } }
+      await write([])
+      const plain = readRoute('routes/items.ts')
+      fs.rmSync('routes', { recursive: true })
+      await write([limit])
+      const validated = readRoute('routes/items.ts')
+      await write([])
+      expect(readRoute('routes/items.ts')).toBe(plain)
+      await write([limit])
+      expect(readRoute('routes/items.ts')).toBe(validated)
+    },
+  )
 
   it('keeps what a moved route file imports relatively', async () => {
     await run({ input: 'openapi.json' })
