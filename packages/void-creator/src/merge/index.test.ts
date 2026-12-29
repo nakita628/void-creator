@@ -142,6 +142,28 @@ export async function POST() {
     )
   })
 
+  it.each([
+    ['a namespace of another name', "import * as local from 'zod'\n", 'local'],
+    ['a named import of the same name', "import { z } from 'zod'\n", 'z'],
+    ['a default import of the same name', "import z from 'zod'\n", 'z'],
+  ])('keeps what a handler reads through %s of the library', (_, line, name) => {
+    const handler = `export const GET = defineHandler(async (c) => c.text(${name}.string().parse('kept')))`
+    const existing = `import { defineHandler } from 'void'\n${line}\n${handler}\n`
+    const generated = "import { defineHandler } from 'void'\nimport * as z from 'zod'"
+    const body = { ...post, head: 'defineHandler.withValidator({ body: z.string() })' }
+    const components = { from: '../src/schemas', spellings: ['../src/schemas'] }
+    const merged = mergeRouteFile(existing, generated, [get, body], components)
+    expect(merged).toBe(
+      `${generated}
+${name === 'z' ? '' : line}
+${handler}
+
+export const POST = defineHandler.withValidator({ body: z.string() })(${stub})
+`,
+    )
+    expect(mergeRouteFile(merged ?? '', generated, [get, body], components)).toBe(merged)
+  })
+
   it('is undefined for a file that does not parse', () => {
     expect(
       mergeRouteFile('export const GET = (', imports, [get], {

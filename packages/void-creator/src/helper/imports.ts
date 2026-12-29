@@ -77,16 +77,35 @@ function renderImport(entry: ImportEntry) {
   return lines.filter((line) => line !== undefined).join('\n')
 }
 
+type ImportedName = {
+  readonly kind: 'default' | 'namespace' | 'named'
+  readonly imported: string
+  readonly local: string
+}
+
+function toImportedNames({ defaultName, namespace, named }: ImportEntry): readonly ImportedName[] {
+  return [
+    ...(defaultName === undefined
+      ? []
+      : [{ kind: 'default', imported: 'default', local: defaultName } as const]),
+    ...(namespace === undefined
+      ? []
+      : [{ kind: 'namespace', imported: '*', local: namespace } as const]),
+    ...named.map((name) => ({ kind: 'named', ...name }) as const),
+  ]
+}
+
 /**
  * Import lines, a module at a time: every `required` entry, and of the `candidates` what the
- * code names. The modules of `required` come first, each in the order it is first seen.
+ * code names. The modules of `required` come first, each in the order it is first seen. A name
+ * two entries of a module declare is imported once, as the first of them imports it.
  */
 export function makeImports(
   required: readonly ImportEntry[],
   candidates: readonly ImportEntry[],
   code: string,
 ) {
-  const kept = candidates.map((entry) => ({
+  const referenced = candidates.map((entry) => ({
     from: entry.from,
     defaultName:
       entry.defaultName !== undefined && isReferenced(entry.defaultName, code)
@@ -98,19 +117,27 @@ export function makeImports(
         : undefined,
     named: entry.named.filter(({ local }) => isReferenced(local, code)),
   }))
-  const all = [...required, ...kept]
+  const all = [...required, ...referenced]
   return [...new Set(all.map((entry) => entry.from))]
-    .map((from) => {
-      const entries = all.filter((entry) => entry.from === from)
-      const named = new Map(
-        entries.flatMap((entry) => entry.named).map((name) => [name.local, name] as const),
-      )
-      return renderImport({
-        from,
-        defaultName: entries.find((entry) => entry.defaultName !== undefined)?.defaultName,
-        namespace: entries.find((entry) => entry.namespace !== undefined)?.namespace,
-        named: [...named.values()],
-      })
+    .flatMap((from) => {
+      const names = new Map<string, ImportedName>()
+      for (const name of all.filter((entry) => entry.from === from).flatMap(toImportedNames)) {
+        if (!names.has(name.local)) names.set(name.local, name)
+      }
+      const kept = [...names.values()]
+      const defaults = kept.filter((name) => name.kind === 'default')
+      const namespaces = kept.filter((name) => name.kind === 'namespace')
+      const named = kept.filter((name) => name.kind === 'named')
+      // A statement has one default and one namespace: each more of them is a statement of its own.
+      return Array.from(
+        { length: Math.max(defaults.length, namespaces.length, 1) },
+        (_, index): ImportEntry => ({
+          from,
+          defaultName: defaults[index]?.local,
+          namespace: namespaces[index]?.local,
+          named: index === 0 ? named : [],
+        }),
+      ).map(renderImport)
     })
     .filter((line) => line !== '')
     .join('\n')

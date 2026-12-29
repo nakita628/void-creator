@@ -1,6 +1,34 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { rebaseImports, rebaseSpecifier } from './imports.js'
+import { makeImports, rebaseImports, rebaseSpecifier, toImportEntries } from './imports.js'
+
+describe('makeImports', () => {
+  it.each([
+    [
+      'two namespaces of one module',
+      "import * as z from 'zod'\nimport * as local from 'zod'",
+      "import * as z from 'zod'\nimport * as local from 'zod'",
+    ],
+    [
+      'two defaults of one module, and its named imports',
+      "import a, { x } from 'm'\nimport b, * as ns from 'm'\nimport { y } from 'm'",
+      "import a, * as ns from 'm'\nimport { x, y } from 'm'\nimport b from 'm'",
+    ],
+    [
+      'a name imported twice, as it is first',
+      "import * as z from 'zod'\nimport { z } from 'zod'\nimport z from 'zod'",
+      "import * as z from 'zod'",
+    ],
+    [
+      'no name the code does not use',
+      "import * as z from 'zod'\nimport * as unused from 'zod'",
+      "import * as z from 'zod'",
+    ],
+  ])('keeps %s', (_, lines, expected) => {
+    const code = '[z, local, a, b, ns, x, y]'
+    expect(makeImports([], toImportEntries(lines), code)).toBe(expected)
+  })
+})
 
 describe('rebaseSpecifier', () => {
   it.each([
